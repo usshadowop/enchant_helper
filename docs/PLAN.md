@@ -42,6 +42,11 @@ with a 20% margin, buy at 2.94g or less.
 inside a key press, click or mouse wheel tick. As in Item Sniper, the addon finds and prices the deals by itself,
 and each press (a bound key or a wheel tick while the auction house is open) buys the best one it has cached.
 
+**The vendor price is a floor.** Some greens sell to a vendor for more than they disenchant into. Seen in the game:
+Staff of Orgrimmar, disenchant value 10s 68c, vendor 16s 14c. So an item is worth the higher of its disenchant value
+(after the cut) and its vendor price, and the disenchant button skips items the vendor pays more for. The vendor price
+is certain, so it needs no margin.
+
 Later, optional: an item whose own market price is far above its disenchant value is better resold than disenchanted.
 Flag it as "flip, don't disenchant" instead of buying it for mats.
 
@@ -190,7 +195,11 @@ Small tests before building on them:
 3. Does `/cast Disenchant` with `/use <bag> <slot>` from a secure button disenchant the item? What is the spell's ID?
 4. A few dozen disenchants logged: required level or item level, and the real chances.
 5. `/dump TSM_API.GetCustomPriceValue("Destroy", "i:<itemID of a green>")`: does TSM's Forever version give a value, and
-   is it near ours?
+   is it near ours? **Partly answered [game]:** TSM's tooltip shows a "Disenchant Value" on Forever. Buccaneer's
+   Bracers of Spirit (green cloth wrist, requires level 14): 4s 40c, against a min buyout of 4s 99c, region sale average
+   3s 79c, vendor 2s 38c. Staff of Orgrimmar (green two-hand staff, soulbound, no required level): 10s 68c, vendor
+   16s 14c. Still to check: that `TSM_API` returns the same, and which odds TSM uses (compare with
+   `DBMarket` of Strange Dust, Greater Magic Essence and Small Glimmering Shard).
 
 ## 10. Open questions for the owner
 
