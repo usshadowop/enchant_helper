@@ -45,6 +45,16 @@ and each press (a bound key or a wheel tick while the auction house is open) buy
 Later, optional: an item whose own market price is far above its disenchant value is better resold than disenchanted.
 Flag it as "flip, don't disenchant" instead of buying it for mats.
 
+**TradeSkillMaster already has a disenchant value.** Its price source `Destroy` is "the value of the items you would
+receive by destroying it, on average". It values the materials with `DBMarket` by default (a 14-day average), and
+TSM's Tooltip Settings can change that. TSM ships a Forever version (v4.15.10, Nov 29 2026).
+- The addon can ask for it as Item Sniper asks for `DBMarket`: `TSM_API.GetCustomPriceValue("Destroy", "i:" .. itemID)`.
+- TSM's documentation does not say where its disenchant odds come from, or whether they are Forever's.
+- Its code is not public: no GitHub repository, and the download sits behind CurseForge. Its licence would not let us
+  copy its tables anyway.
+- So: show TSM's `Destroy` beside our own figure. It is a cross-check and a fallback, not the buy rule. A 14-day
+  average reacts slowly when material prices move, and our own figure uses the materials' prices right now.
+
 ## 2. Disenchanting in Forever
 
 From Forever guides **[guides]**; none of it is from Blizzard, and the sources disagree in places (noted).
@@ -60,6 +70,19 @@ From Forever guides **[guides]**; none of it is from Blizzard, and the sources d
   two give the same row for 96.6% of items. Items with no required level use the item-level column.
   - **Armor:** dust about 75%, essence about 20%, a shard 3 to 5%.
   - **Weapons:** essence about 75%, dust about 20%, a shard 3 to 5%.
+- **Where the percentages come from.** Blizzard publishes none, and Forever's API has no call that gives them. Its
+  API documentation mentions disenchanting only in `C_SpellBook.ContainsAnyDisenchantSpell` and the loot-roll enums
+  **[doc]**. What exists:
+  - **Recorded disenchants with sample sizes** (maxdps.com, per material). Strange Dust came from 77% of 196 green
+    armor items, item level 5 to 25.
+  - **Wowhead's Forever loot counts**, per item (used by timesaver.gg). The EnchantQuex addon's author says those are
+    Classic observations relabeled with Forever item levels, so they are wrong where items changed.
+  - **Rules of thumb:** 75 / 20 / 5 (wow-professions, forevergoldcraft, forevermastery).
+  - **Other Forever addons:**
+    - EnchantQuex: per band, scraped from Wowhead's Classic observations, no licence.
+    - Unmaker (j1d2/wow-addons, Apache-2.0): uses the player's own results once a group has 5 disenchants. It
+      reports a blue weapon of item level 18 that gave 3 Greater Magic Essence where the guides say a shard.
+  - None of it is a measured Forever table. That is why section 5 measures our own.
 
 | Required level | Item level | Dust (avg) | Essence (avg) | Shard |
 |---|---|---|---|---|
@@ -142,7 +165,7 @@ Each step is its own version (`## Version:`, `CHANGELOG.md`), with tests on the 
 
 | Version | What |
 |---|---|
-| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut". `/eh value <item>`. |
+| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", with TSM's `Destroy` beside it when TSM is loaded. `/eh value <item>`. |
 | 0.2.0 | The scanner and a **Deals** window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
 | 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal; a spending cap per session and per item; never your own auctions; a list of what was bought. |
 | 0.4.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
@@ -166,6 +189,8 @@ Small tests before building on them:
 2. Does one browse row's `minPrice` cover every random-suffix version of the item?
 3. Does `/cast Disenchant` with `/use <bag> <slot>` from a secure button disenchant the item? What is the spell's ID?
 4. A few dozen disenchants logged: required level or item level, and the real chances.
+5. `/dump TSM_API.GetCustomPriceValue("Destroy", "i:<itemID of a green>")`: does TSM's Forever version give a value, and
+   is it near ours?
 
 ## 10. Open questions for the owner
 
