@@ -4,12 +4,27 @@ A base file to drop into any new addon project. It collects what was learned bui
 the addon skeleton, the API rules that are not obvious, auction house and mailbox behaviour measured in the
 game, and a way of working (tests, versions, releases) that held up over 60+ releases.
 
+**Two rules from the owner, for every addon and every chat:**
+- **This game is World of Warcraft: Forever, not WoW Classic.** Its items are vanilla-era, but its client and API
+  are Forever's (interface 16001, the modern `C_AuctionHouse`). Do not search for, read, cite or reason from Classic
+  documentation, Classic forum posts, Classic addon guides or TradeSkillMaster's Classic data. Go by this file, the
+  `forever` branch of `Gethe/wow-ui-source`, and what the owner reports from the game. When outside material is the
+  only source, say it is general and unchecked for Forever.
+- **Never use the whisper sound** (`SOUNDKIT.TELL_MESSAGE`) for anything: it makes the player think a whisper came in.
+
 How sure each point is:
-- **[doc]** from Blizzard's API documentation or UI source for this client.
+- **[doc]** from Blizzard's API documentation for this client.
+- **[source]** read in Blizzard's UI code for this client (the `forever` branch), not seen in the game.
 - **[game]** measured in the game, with traces.
+- **[sim]** shown only by the fake client (section 15), not yet checked in the game.
 - **[unverified]** believed but not proven on a live server.
 
 Everything was checked on one client build, so check a new build's UI source before relying on a detail.
+
+**Where it comes from.** Item Sniper, `usshadowop/item_sniper` on GitHub. That repository is **private**: its links
+below open for the owner when signed in to GitHub, and a Claude chat can follow them only with that repository
+attached to the chat. Its source is the worked example for nearly every section (section 16 lists which file
+shows what).
 
 ---
 
@@ -26,7 +41,7 @@ Everything was checked on one client build, so check a new build's UI source bef
 - **Other addons worth reading for this client:** auxForever (auction house; it has a working buy path),
   Point Blank Sniper (ships a Forever `.toc`), TradeSkillMaster (`TSM_API`).
 - **Items and data** are Classic-era (cloth, ore, vanilla vendors). The client does not know an item until it
-  has been seen or loaded (see Items, section 7).
+  has been seen or loaded (see Items, section 8).
 
 ## 2. Addon skeleton
 
@@ -182,6 +197,14 @@ end
   empties it within minutes; after that even a purchase waits the long second. Pace routine scanning to about
   one request per second and keep a reserve for what cannot wait.
 - No event ever pushes other players' new listings. **Seeing a new listing always costs a request.**
+- **Sharing the gate inside one addon** (what Item Sniper settled on): one part owns it (the scan), every other
+  part asks for a turn. A part that has waited 2 to 3 s for a turn gets the next one: the scan stands back once
+  (`Flip.holdScan` in Item Sniper), unless a purchase or a match needs it. A window that needs many requests in a row
+  (reading and cancelling your auctions) pauses everything else while it is open. Background readers check that
+  nothing else is in flight before they send.
+- A whole-house browse (`SendBrowseQuery`) and `SearchForItemKeys` both answer through `GetBrowseResults()`. Item
+  Sniper treats it as one list that each answer replaces **[unverified]**, and never sends one while the other's
+  pages may still arrive.
 - **[game]** For about 0.3 s after `COMMODITY_PURCHASE_FAILED`, the server answers every request with
   `AUCTION_HOUSE_SHOW_ERROR` 10 (DatabaseError) and no data. Wait that long. A cancelled quote also echoes one
   DatabaseError about 0.1 s later. Map error numbers to names with `Enum.AuctionHouseError`.
@@ -267,16 +290,17 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
 -- gear: C_AuctionHouse.PostItem(loc, duration, 1, bidOrNil, buyout)
 ```
 
-- `duration` is 1, 2 or 3, shortest to longest. The game's names are `AUCTION_DURATION_ONE/TWO/THREE`
-  (1 = "2 Hours" here).
+- `duration` is 1, 2 or 3, shortest to longest: **2, 8 and 24 hours on this client**. The game's names are
+  `AUCTION_DURATION_ONE/TWO/THREE` ("2 Hours"); read the hours from them rather than hard-coding them.
 - A truthy return means the house wants confirmation: the price is far under what it is listed for, and the
   popup `AUCTION_HOUSE_POST_WARNING` shows. Then `ConfirmPostCommodity` / `ConfirmPostItem`, or hide the popup
   and do not post.
 - `AUCTION_HOUSE_AUCTION_CREATED(auctionID)` on success, `AUCTION_HOUSE_POST_ERROR` on failure.
 - **The house's cut is 5%** of a sale at your faction's house, **15% at the neutral one** (Booty Bay, Gadgetzan,
   Everlook, one shared market) **[unverified: owner and Forever guides]**. The game does not say which house is open:
-  `AUCTION_HOUSE_SHOW` has no payload and `C_AuctionHouse` no call for it **[doc]**; tell it from the zone (`House.lua`). The deposit comes back only with a sale; it is lost when an auction runs out
-  or is cancelled.
+  `AUCTION_HOUSE_SHOW` has no payload and `C_AuctionHouse` no call for it **[doc]**; tell it from the zone (Item
+  Sniper: `House.lua`).
+- The deposit comes back only with a sale; it is lost when an auction runs out or is cancelled.
 - To see posts made by the game's own UI or other addons, use `hooksecurefunc(C_AuctionHouse, "PostCommodity", fn)`.
   The same works for `PostItem`, `ConfirmPost*` and `CancelAuction`. Secure hooks taint nothing.
 
@@ -312,7 +336,7 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
 `AUCTION_HOUSE_PURCHASE_COMPLETED`, `AUCTION_HOUSE_AUCTION_CREATED`, `AUCTION_HOUSE_POST_ERROR`,
 `AUCTION_HOUSE_SHOW_ERROR`, `OWNED_AUCTIONS_UPDATED`.
 
-## The bank
+## 6. The bank
 
 - **[doc]** Forever's bank is the tabbed one (forever branch, `Camelot/BankFrame.lua`): `C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character)`
   (and `.Account` for the account bank) lists the tabs bought, each with an `ID` that is a container for
@@ -321,7 +345,7 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
 - An addon sees the bank only while it is open (`BANKFRAME_OPENED` to `BANKFRAME_CLOSED`); keep a reading if you need
   it later (Item Sniper: `Bank.lua`). Never let a reading that found no slots replace a good one.
 
-## 6. The mailbox
+## 7. The mailbox
 
 - `GetInboxNumItems()` gives the mail count.
 - `GetInboxHeaderInfo(i)` returns
@@ -340,7 +364,7 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
 - Events: `MAIL_SHOW`, `MAIL_INBOX_UPDATE`, `MAIL_CLOSED`. The inbox is only readable while the mailbox is open,
   and a mail taken with the addon off is never seen.
 
-## 7. Items, bags, vendors, loot
+## 8. Items, bags, vendors, loot
 
 - **`C_Item.GetItemInfo(id)`** returns nil until the client has the item.
   - Returns in order: `name, link, quality, itemLevel, minLevel, type, subType, stackCount, equipLoc, texture,`
@@ -374,7 +398,7 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
   - `QUEST_TURNED_IN` fires when a quest is handed in.
 - Soulbound items (bind on pickup, quest items) cannot be sold: check `bindType` and `C_AuctionHouse.IsSellItemValid`.
 
-## 8. Chat
+## 9. Chat
 
 - `DEFAULT_CHAT_FRAME:AddMessage(text, r, g, b)` writes a line. It is **not a chat message type**, so the game's
   per-tab settings cannot move it. To give the addon its own tab, let the user make the tab and pick it by name;
@@ -399,7 +423,7 @@ local needsConfirmation = C_AuctionHouse.PostCommodity(loc, duration, qty, unitP
   - Keep an English copy beside the client's text in case a global is missing.
 - Other addons print their own lines, e.g. TradeSkillMaster: "Your auction of %s has sold for %s!".
 
-## 9. Secret values
+## 10. Secret values
 
 The client can hand an addon **secret values**: numbers or strings it may pass on but not read, compare or
 print. Guard anything that comes from the game before comparing it:
@@ -411,7 +435,7 @@ if IsSecret(price) then --[[ skip the comparison; let the server decide ]] end
 
 None were seen on auction prices on this build, but code that compares prices must not error if they appear.
 
-## 10. UI building blocks
+## 11. UI building blocks
 
 - **Templates:** `UIPanelButtonTemplate` (button), `UICheckButtonTemplate` (tick box), `InputBoxTemplate` (edit
   box), `UIPanelCloseButton` (the X), and `BackdropTemplate` for a frame with a backdrop. Create it with
@@ -437,7 +461,7 @@ None were seen on auction prices on this build, but code that compares prices mu
 - **Repaint on a timer, not inside hot events.** Update windows a few times a second from `OnUpdate` or
   `C_Timer`, never from inside a search answer handler.
 
-## 11. TradeSkillMaster prices
+## 12. TradeSkillMaster prices
 
 - Call `TSM_API.GetCustomPriceValue(source, "i:" .. itemID)`. It returns copper, or nil and a reason. Check that
   `TSM_API` exists, because TSM may not be loaded. Sources include `DBMarket`, `DBRegionSaleAvg`,
@@ -445,16 +469,16 @@ None were seen on auction prices on this build, but code that compares prices mu
 - **[game]** TSM rounds every value to a whole number, as it does copper. A sale rate of 0.94 comes back as 1, or
   as "no value" under 0.5. To get fractions, ask for `source .. "*1000"` and divide by 1000.
 
-## 12. Performance
+## 13. Performance
 
 - Client-side work is negligible next to the server's throttle (well under 4% of a cycle). Evaluate each server
   answer once, cache it, and keep the client in the foreground at a high frame rate.
 - Do the work for a decision **before** the press, so the press only makes the call.
 - Spread big loops over frames, because of the per-addon execution limit.
 - Anything that adds requests slows everything else that shares the gate (section 5). Measure before and after
-  (section 14).
+  (section 15, the benchmark).
 
-## 13. Lua 5.1 traps that bit
+## 14. Lua 5.1 traps that bit
 
 - No `goto`: use `if` blocks or a `repeat ... until true` with `break`.
 - `ipairs` stops at the first nil: `ipairs({ nil, fallback })` never sees `fallback`. Use `for k = 1, 2`.
@@ -464,18 +488,61 @@ None were seen on auction prices on this build, but code that compares prices mu
 - `select("#", ...)` counts varargs including trailing nils.
 - A `local function` must be defined above its first use in the file (or forward-declared with `local f`).
 
-## 14. Way of working that paid off
+## 15. Testing without the game: the fake client
 
-- **A headless test harness.** Run the addon under plain Lua 5.1 against a stub of the client
-  (`lua5.1` or Python's `lupa`).
-  - The stub fakes frames, events, timers (`GetTime` driven by the test), a throttled auction house with
-    quotes, the mailbox and bags.
-  - It also enforces the hardware-event rule: a test marks a press, and any restricted call outside one is
-    logged as a violation.
-  - One test file per feature, all run by one runner. Item Sniper's `tests/wow_stub.lua` and `tests/run.py` can
-    be copied as a start.
-- **A benchmark** for anything speed-critical: the same simulated session run against the old build and the new
-  one (`git archive <commit> Addon | tar -x -C /tmp/old`).
+Item Sniper is tested with a fake WoW client written in Lua. The addon's own files run unchanged on it, under Lua 5.1
+like the game, on any machine: about 2,700 checks in 20 seconds. Game time is simulated, so ten minutes at the auction
+house take a second or two. Copy it for a new addon.
+
+| File | What it is |
+|---|---|
+| [`tests/wow_stub.lua`](https://github.com/usshadowop/item_sniper/blob/main/tests/wow_stub.lua) | **The fake client.** `GetTime` and `time` driven by the test; frames, events and `OnUpdate` scripts; tooltips, buttons, check boxes, edit boxes, font strings; slash commands, key bindings, sounds (it counts any use of the whisper sound); items (`W.items`), bags, a vendor, the mailbox with invoices (a test fakes the bank itself, as `bank_tests.lua` does); and a throttled auction house: batch and detailed searches, commodity quotes and purchases, `PlaceBid`, posting, your auctions, cancelling. **The hardware-event rule:** `W.press(fn)` runs `fn` as a key press, and a restricted call made outside one is logged in `W.violations`. Switches model what the traces showed: `ah.real` (the server's timing: quotes, the purchase request waiting for the gate), `ah.budget` (the request budget), `ah.pageSize` (listings handed out in parts), `ah.cancelNoEvent` (a cancel with no `AUCTION_CANCELED`), and more, each described where it is defined. |
+| [`tests/run.py`](https://github.com/usshadowop/item_sniper/blob/main/tests/run.py) | **Runs the tests:** `python3 tests/run.py`. Uses `lua5.1` if it is on the PATH, else the `lupa` Python package (`pip install lupa`). It also fails when the addon changed without a higher version, or the changelog and speed table do not match it. |
+| [`tests/run_tests.lua`](https://github.com/usshadowop/item_sniper/blob/main/tests/run_tests.lua) | **The runner:** loads the addon the way the game does (every file the `.toc` lists, in order, each given the addon's name and namespace), fires `ADDON_LOADED` and `PLAYER_LOGIN`, then runs one test file per feature. `check(condition, text)` prints `ok` or `FAIL`. |
+| [`tests/autocancel_tests.lua`](https://github.com/usshadowop/item_sniper/blob/main/tests/autocancel_tests.lua) | **A test file to copy from** (auto cancel, 1.133.0): a whole session at the auction house (posting, the listings, ten minutes of checks, a press that cancels), then each rule on its own. [`tests/auctions_tests.lua`](https://github.com/usshadowop/item_sniper/blob/main/tests/auctions_tests.lua) is a longer one (My auctions and cancelling). |
+| [`tests/bench.lua`](https://github.com/usshadowop/item_sniper/blob/main/tests/bench.lua), [`tests/bench.py`](https://github.com/usshadowop/item_sniper/blob/main/tests/bench.py) | **The benchmark:** the same sniping session on any build, with the game's server timing (five minutes warm, ten measured, a wheel tick every 50 ms, a cheap lot every 10 s): `python3 tests/bench.py <addon folder> <scenario>`. One line of figures: requests a second, how fast each lot is sniped, lots missed, CPU and memory. |
+| [`tests/speed.py`](https://github.com/usshadowop/item_sniper/blob/main/tests/speed.py) | **Speed against the last release:** benches this checkout and the previous release on the same machine in every scenario, says whether this build is slower anywhere, and writes its row into [`docs/SPEED.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/SPEED.md). |
+
+A test, in short:
+
+```lua
+local W = WOWSTUB                                    -- the fake client (wow_stub.lua also returns it)
+W.fire("AUCTION_HOUSE_SHOW")
+W.ah.listings[2589] = { { unitPrice = 950, quantity = 300 }, { unitPrice = 1000, quantity = 20, own = true } }
+W.run(10)                                            -- ten seconds of game time: timers, OnUpdate, answers
+W.press(function() MyAddon_ActionPressed() end)      -- a key press: restricted calls are allowed inside it
+check(#W.violations == 0, "no restricted call outside a press")
+check(#W.ah.cancels == 1, "the press cancelled one auction")
+```
+
+To use it for another addon:
+
+- Copy `wow_stub.lua` and `run.py`, and write a `run_tests.lua` that loads your `.toc` (the first 20 lines of Item
+  Sniper's do it) and then your test files.
+- The stub has what Item Sniper calls. A function your addon calls that it lacks shows up as "attempt to call a nil
+  value": add it to the stub, as close to the game as you know it, with a comment on where that knowledge came from.
+- Its item table (`W.items`) holds Item Sniper's test items; add your own.
+- **The fake client is only what we believe the game does.** When the game disagrees, the game wins: fix the stub to
+  match, and mark facts that only the stub has shown **[sim]** (section 5 has one).
+
+## 16. Item Sniper's files as worked examples
+
+| For | Read |
+|---|---|
+| The core: saved settings and defaults, events, the slash command, the scan and the press that buys | [`ItemSniper/ItemSniper.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/ItemSniper.lua) |
+| Your auctions, who is ahead in line, cancelling (overlapping cancels, settling them by the list) | [`ItemSniper/Auctions.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/Auctions.lua) |
+| Posting, and background readers sharing the gate | [`ItemSniper/AutoPost.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/AutoPost.lua), [`ItemSniper/AutoCancel.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/AutoCancel.lua) |
+| What sold, from the listings shrinking between readings | [`ItemSniper/QuickSell.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/QuickSell.lua) |
+| The mailbox: counting sales and returns when they arrive | [`ItemSniper/Record.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/Record.lua) |
+| Chat lines, filters, a tab of the addon's own | [`ItemSniper/ChatTab.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/ChatTab.lua) |
+| Which auction house you are at; the bank | [`ItemSniper/House.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/House.lua), [`ItemSniper/Bank.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/Bank.lua) |
+| Selling to a vendor | [`ItemSniper/VendorSell.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/VendorSell.lua) |
+| A minimap button; a menu of every window (raising, collapsing) | [`ItemSniper/Minimap.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/Minimap.lua), [`ItemSniper/Windows.lua`](https://github.com/usshadowop/item_sniper/blob/main/ItemSniper/Windows.lua) |
+| A map of all of it | [`docs/CODE-OVERVIEW.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/CODE-OVERVIEW.md) |
+
+## 17. Way of working that paid off
+
+- **Tests and a benchmark against the fake client** (section 15) before every push.
 - **A trace option** that writes one line per request, answer and decision into a per-character saved table.
   Most of the **[game]** facts above came from traces the player sent back.
 - **Versions.** Raise `## Version:` (MAJOR.MINOR.PATCH) on every change to the addon, add a `CHANGELOG.md` entry
@@ -485,6 +552,15 @@ None were seen on auction prices on this build, but code that compares prices mu
 - **Downloads for rollback:** `git archive --format=zip -o Addon.zip HEAD Addon CHANGELOG.md`. A changelog
   entry's "Build" line links the zip of its commit
   (`https://github.com/<owner>/<repo>/archive/<hash>.zip`).
+- **Working with Claude chats** (Item Sniper's [`CLAUDE.md`](https://github.com/usshadowop/item_sniper/blob/main/CLAUDE.md) is the model to copy):
+  - A `CLAUDE.md` at the top of the repository with the owner's rules (the two at the top of this file, versions,
+    tests, speed). Every chat reads it by itself.
+  - A map of the code ([`docs/CODE-OVERVIEW.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/CODE-OVERVIEW.md)), where the last chat left off
+    ([`docs/HANDOFF.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/HANDOFF.md)), and ideas kept for later ([`docs/LATER.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/LATER.md)).
+  - Several chats at once, each on its own branch: each brings its branch up to the newest `main` before it reads
+    code, and fast-forwards `main` after each commit, so `main` always has every finished change.
+  - These sessions may not push git tags (HTTP 403), so a changelog entry's Build line names the commit instead.
+  - Speed is tracked per release: every release has a row in [`docs/SPEED.md`](https://github.com/usshadowop/item_sniper/blob/main/docs/SPEED.md) from `tests/speed.py`.
 - **Install for the player:** delete the old folder, copy the new one into `Interface\AddOns`, then `/reload`.
   Saved settings live in `WTF\Account\<account>\SavedVariables\<Addon>.lua`, not in the addon folder.
 - **Things only a live server can settle** (Item Sniper's open questions; worth a small in-game test before
@@ -493,3 +569,5 @@ None were seen on auction prices on this build, but code that compares prices mu
   - Whether a message sent while the gate is closed is queued or dropped.
   - Whether several `PlaceBid` calls in one press all go through.
   - Whether a held gamepad stick counts as a continuous hardware event.
+  - Whether a cancel sent before the game has confirmed the one before always goes through (Item Sniper assumes so
+    from 1.132.0; **[sim]** only).
