@@ -1,0 +1,175 @@
+# Enchant Helper: plan
+
+An auction house addon for **World of Warcraft: Forever** that finds green (and later blue) weapons and armor listed
+for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
+
+Status: draft plan, nothing built yet. Working name `EnchantHelper` (folder, `.toc`, global table).
+
+Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
+`Gethe/wow-ui-source`, 1.60.1 (71139)), **[guides]** third-party Forever guides, general and not checked in the game,
+**[unverified]** believed, not proven. The two owner rules at the top of the quick start hold here too: Forever, not
+Classic; never the whisper sound.
+
+---
+
+## 1. The buy rule
+
+The first idea was "buy any green whose disenchant value is higher than its AvgMin". The direction is right, with two
+changes:
+
+1. **Compare the disenchant value with the auction's buyout, not with the green's AvgMin.**
+   - You pay the buyout of the auction you buy. An item whose AvgMin is under its disenchant value can be listed
+     above it right now; one whose AvgMin is above it can have one cheap auction up.
+   - Greens hardly have an AvgMin to read. Most green items have 0 to 3 auctions, often of different random suffixes.
+     Item Sniper's AvgMinListed needs a reading of the item every 15 s for 5 minutes; with thousands of green items
+     and about one request a second, that cannot be done.
+2. **AvgMin belongs on the materials.** Dusts, essences and shards are commodities, about 27 items in all, so one
+   `SearchForItemKeys` (up to 100 keys per request) reads every material's lowest price. An AvgMinListed over those
+   readings, with Item Sniper's bait guard, gives a material price that one cheap bait listing cannot move.
+
+```
+material price   = AvgMinListed(material) x (1 - house cut)        -- 5% at your faction's house, 15% at a neutral one
+disenchant value = sum over outcomes of (chance x average count x material price)
+max buy          = disenchant value x (1 - margin)                 -- margin covers bad rolls, undercuts, unsold mats
+buy an auction when 0 < buyout <= max buy, and it is not your own
+```
+
+Example with **made-up prices** (Dream Dust 1g, Greater Nether Essence 3g, Large Radiant Shard 4g), a green weapon
+with required level 41 to 45: `0.20 x 1.5 x 1g + 0.75 x 1.5 x 3g + 0.05 x 1 x 4g = 3.88g`; after the 5% cut 3.68g;
+with a 20% margin, buy at 2.94g or less.
+
+**"Auto buy" still takes a key press.** `C_AuctionHouse.PlaceBid` has `HasRestrictions` **[doc]**: it works only
+inside a key press, click or mouse wheel tick. As in Item Sniper, the addon finds and prices the deals by itself,
+and each press (a bound key or a wheel tick while the auction house is open) buys the best one it has cached.
+
+Later, optional: an item whose own market price is far above its disenchant value is better resold than disenchanted.
+Flag it as "flip, don't disenchant" instead of buying it for mats.
+
+## 2. Disenchanting in Forever
+
+From Forever guides **[guides]**; none of it is from Blizzard, and the sources disagree in places (noted).
+
+- **Disenchant** comes with Apprentice Enchanting. It is in the Professions window (K), not the spellbook. Guides give
+  macros with `/cast Disenchant`, so the spell name works in a macro.
+- **Skill 1 disenchants any item.** No per-level skill requirement (all sources agree; one says the game files have
+  no skill value on any row).
+- **What can be disenchanted:** green, blue and purple weapons and armor. Rings, necks, trinkets, cloaks and shields
+  count as armor. Not grey or white items, bags, consumables or materials. No source names exceptions.
+- **It cannot be undone:** Item Restoration is off on Forever.
+- **Green results**, keyed on the **required level**. One source says the game sorts by **item level**, but finds the
+  two give the same row for 96.6% of items. Items with no required level use the item-level column.
+  - **Armor:** dust about 75%, essence about 20%, a shard 3 to 5%.
+  - **Weapons:** essence about 75%, dust about 20%, a shard 3 to 5%.
+
+| Required level | Item level | Dust (avg) | Essence (avg) | Shard |
+|---|---|---|---|---|
+| 1-10 | 5-15 | Strange Dust 1-2 (1.5) | Lesser Magic Essence 1-2 (1.5) | none |
+| 11-15 | 16-20 | Strange Dust 2-3 (2.5) | Greater Magic Essence 1-2 (1.5) | Small Glimmering Shard |
+| 16-20 | 21-25 | Strange Dust 4-6 (5) | Lesser Astral Essence 1-2 (1.5) | Small Glimmering Shard |
+| 21-25 | 26-30 | Soul Dust 1-2 (1.5) | Greater Astral Essence 1-2 (1.5) | Large Glimmering Shard |
+| 26-30 | 31-35 | Soul Dust 2-5 (3.5) | Lesser Mystic Essence 1-2 (1.5) | Small Glowing Shard |
+| 31-35 | 36-40 | Vision Dust 1-2 (1.5) | Greater Mystic Essence 1-2 (1.5) | Large Glowing Shard |
+| 36-40 | 41-45 | Vision Dust 2-5 (3.5) | Lesser Nether Essence 1-2 (1.5) | Small Radiant Shard |
+| 41-45 | 46-50 | Dream Dust 1-2 (1.5) | Greater Nether Essence 1-2 (1.5) | Large Radiant Shard |
+| 46-50 | 51-55 | Dream Dust 2-5 (3.5) | Lesser Eternal Essence 1-2 (1.5) | Small Brilliant Shard |
+| 51-55 | 56-60 | Illusion Dust 1-2 (1.5) | Greater Eternal Essence 1-2 (1.5) | Large Brilliant Shard (+ Nexus Crystal, chance not given) |
+| 56-60 | 61+ | Illusion Dust 2-5 (3.5) | Greater Eternal Essence 1-3 (2) | Large Brilliant Shard (+ Nexus Crystal, chance not given) |
+
+- **Blue:** one shard of its row, every time; a Nexus Crystal about 0.5% (one source: only required 51 to 60).
+  Forever has blues from item level 5, which have no shard listed.
+- **Purple:** shards up to required level 50, a Nexus Crystal above that.
+- The table goes into the addon as data (`Data.lua`), not code, and is replaced by measured figures (section 5).
+
+## 3. Finding the deals
+
+Checked against the API documentation **[doc]**:
+
+- `C_AuctionHouse.SendBrowseQuery(query)`. The query has `searchString`, `sorts`, `minLevel`, `maxLevel`, `filters`
+  (`Enum.AuctionHouseFilter.UncommonQuality` = 8, `RareQuality` = 9) and `itemClassFilters`
+  (`{ classID = 2 }` weapons, `{ classID = 4 }` armor).
+- The answer, `GetBrowseResults()`: one row per item key with `itemKey`, `minPrice` (the lowest buyout),
+  `totalQuantity` and `containsOwnerItem`. More pages come with `RequestMoreBrowseResults()` until
+  `HasFullBrowseResults()`.
+- Sorting by `Enum.AuctionHouseSortOrder.Price` (0) ascending puts the cheapest first.
+- `SendSellSearchQuery(itemKey, sorts, false)`, with the key's level and suffix cleared, lists every suffix version
+  of one item. `GetItemSearchResultInfo` gives each row's `auctionID`, `buyoutAmount` (one piece),
+  `quantity`, `containsOwnerItem` and `itemLink`.
+- `PlaceBid(auctionID, buyoutAmount)` buys one piece (restricted); then `AUCTION_HOUSE_PURCHASE_COMPLETED`.
+
+**The scan:**
+
+- **One browse per required-level band**, green weapons and armor, cheapest first.
+  - Read rows until `minPrice` is over the band's highest max buy; every row at or under its own max buy is a hit.
+  - The class comes from `C_Item.GetItemInfoInstant(itemID)`, which needs no server data. The band comes from the
+    query.
+  - 11 bands is about 11 requests a round, 11 to 15 seconds at one request a second. A band whose materials are
+    worth too little to pay out is skipped.
+- **A hit gets a detailed search** (`SendSellSearchQuery`). Its auctions at or under max buy are cached, best profit
+  first, ready for the press.
+- **Not `ReplicateItems`** for now: its cooldown and size on Forever are not measured, and its rows carry no auction
+  number to buy with.
+- **The request gate is shared with Item Sniper** and every other auction house addon (quick start, section 5). Two
+  scanners going flat out starve each other. To start with: one scanner at a time, and a warning when Item Sniper's
+  scan is running.
+
+## 4. Disenchanting what was bought
+
+- **An addon cannot cast a spell by itself.** One press of a secure action button
+  (`SecureActionButtonTemplate`, type `macro`, `/cast Disenchant` then `/use <bag> <slot>`) disenchants one item. The
+  button is pointed at the next item between presses. Secure attributes cannot change in combat.
+- **Only items the addon bought for disenchanting** (remembered by link), never equipped gear, and never another green
+  unless the player ticks it. Disenchanting cannot be undone.
+- A key binding and a "Disenchant next (N left)" button in the window.
+
+## 5. Measuring what disenchanting really gives
+
+The guides disagree (required level or item level, chances given as "about"), so the addon measures:
+
+- After each Disenchant cast (`UNIT_SPELLCAST_SUCCEEDED`), read what it gave (the loot lines, `LOOT_ITEM_SELF` /
+  `_MULTIPLE` patterns) and log the item, its required and item level, class and the materials.
+- Per band and class, once there are enough results (50, say), use the measured chances and counts in place of the
+  guide table. `/eh detable` shows both.
+- This turns the guide table into **[game]** facts, as Item Sniper's traces did.
+
+## 6. Selling the materials
+
+Item Sniper already posts commodities (auto post, bait guard, undercuts). To start with, leave selling the mats to
+Item Sniper. Enchant Helper only reads their prices.
+
+## 7. Building it, version by version
+
+Each step is its own version (`## Version:`, `CHANGELOG.md`), with tests on the fake client copied from Item Sniper.
+
+| Version | What |
+|---|---|
+| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut". `/eh value <item>`. |
+| 0.2.0 | The scanner and a **Deals** window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
+| 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal; a spending cap per session and per item; never your own auctions; a list of what was bought. |
+| 0.4.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
+| 0.5.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band; settings window; minimap button. |
+| later | Blues (a shard every time), using measured tables by default, sharing the gate with Item Sniper (each takes turns), TSM's `DBMarket` as a fallback material price. |
+
+## 8. Repository setup (from the quick start)
+
+- `CLAUDE.md` with the owner's rules (Forever, not Classic; no whisper sound; versions and changelog; tests before
+  every push; keep `main` in sync).
+- `CHANGELOG.md`, `docs/CODE-OVERVIEW.md` once there is code, `docs/HANDOFF.md`.
+- `tests/`: `wow_stub.lua` and `run.py` copied from Item Sniper, a `run_tests.lua` that loads this `.toc`. The stub
+  needs browse filters and the Price sort, gear auctions, and a Disenchant cast with its loot.
+
+## 9. Check in the game first
+
+Small tests before building on them:
+
+1. Does `SendBrowseQuery` with `minLevel` / `maxLevel` filter by **required level**? Do the quality and class filters
+   work? Does the Price sort come back cheapest first?
+2. Does one browse row's `minPrice` cover every random-suffix version of the item?
+3. Does `/cast Disenchant` with `/use <bag> <slot>` from a secure button disenchant the item? What is the spell's ID?
+4. A few dozen disenchants logged: required level or item level, and the real chances.
+
+## 10. Open questions for the owner
+
+- **Margin:** how far under the disenchant value to buy (20% to start?).
+- **Blues:** in from the start, or greens only?
+- **Running with Item Sniper:** at the same time (they share the request gate), or one at a time?
+- **Which house:** your faction's (5% cut), the neutral one (15%), or both, each with its own prices?
