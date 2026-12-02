@@ -1,0 +1,142 @@
+--[[
+	Enchant Helper  -  what an item is worth disenchanted (loaded after Prices.lua; see the .toc)
+
+	Value.of(item) works it out for an item ID or link (docs/PLAN.md, section 1):
+
+	    disenchant value = sum over what it can give of (chance x average count x the material's price)   -- "gross"
+	    after the cut    = disenchant value x (1 - the house's cut)                                         -- "net"
+	    buy at or under  = after the cut x (1 - margin)                                                     -- "maxBuy"
+
+	* The materials' prices are Prices.price's: live readings first, TradeSkillMaster only for a material never read.
+	  The worst source among them goes with the value (`kind`): "live", "last" (with the oldest age), or "tsm".
+	* An item the table has no row for (purples, blues under item level 20) takes TradeSkillMaster's own disenchant
+	  value, `Destroy` ("the value of the items you would receive by destroying it, on average"), marked "tsm".
+	* The vendor price is a floor: an item the vendor pays more for is worth that (`best` = "vendor"). Seen in the game:
+	  Staff of Orgrimmar, disenchant value 10s 68c, vendor 16s 14c. The vendor price is certain, so buying under it
+	  needs no margin: maxBuy is then the vendor price less 1c.
+	* No value (nil and the reason) when the item cannot be disenchanted, the client has not loaded it yet, or a material
+	  it needs has no price at all.
+]]
+
+local EH = _G.EnchantHelper
+local Core = EH.Core
+local Print = Core.Print
+local D = EH.Data
+local P = EH.Prices
+
+local V = {}
+EH.Value = V
+
+local RANK = { live = 1, last = 2, tsm = 3 }
+
+-- item data the client has not loaded yet: ask for it, at most once every 5 s per item (quick start, section 8: the
+-- answer can come inside the request; asking again from there would never end)
+local asked = {}
+local function Request(id)
+	local t = GetTime()
+	if asked[id] and t - asked[id] < 5 then return end
+	asked[id] = t
+	if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+end
+
+-- what the client says about an item: a table, or nil and why not
+function V.item(item)
+	local id = C_Item.GetItemInfoInstant(item)
+	if not id then return nil, "unknown item" end
+	local name, link, quality, itemLevel, minLevel, _, _, _, equipLoc, _, sellPrice, classID = C_Item.GetItemInfo(item)
+	if not name then
+		Request(id)
+		return nil, "loading"
+	end
+	local kind = (classID == D.WEAPON and "weapon") or (classID == D.ARMOR and "armor") or nil
+	return { itemID = id, name = name, link = link, quality = quality, itemLevel = itemLevel, minLevel = minLevel, equipLoc = equipLoc,
+		vendor = (type(sellPrice) == "number" and sellPrice > 0) and sellPrice or 0, classID = classID, kind = kind }
+end
+
+-- can it be disenchanted at all?
+function V.disenchantable(info)
+	return info and info.kind ~= nil and D.QUALITY[info.quality] ~= nil and not D.NO_DE_SLOTS[info.equipLoc or ""]
+end
+
+local function Finish(v, house)
+	local db = Core.db()
+	v.cut = EH.House.cut(house)
+	v.net = v.gross * (1 - v.cut / 100)
+	v.margin = db.margin or 20
+	v.deBuy = math.floor(v.net * (1 - v.margin / 100))
+	v.gross, v.net = math.floor(v.gross + 0.5), math.floor(v.net + 0.5)
+	if v.vendor > v.net then
+		v.best, v.worth, v.maxBuy = "vendor", v.vendor, v.vendor - 1
+	else
+		v.best, v.worth, v.maxBuy = "disenchant", v.net, math.max(v.deBuy, v.vendor - 1)
+	end
+	return v
+end
+
+-- the value of an item (an ID or a link); `house` is "faction" / "neutral" (the one you are at, if nil)
+function V.of(item, house)
+	local info, why = V.item(item)
+	if not info then return nil, why end
+	if not V.disenchantable(info) then return nil, "cannot be disenchanted" end
+	house = house or EH.House.current()
+	local row, rowNo, by = D.rowFor(info.minLevel, info.itemLevel)
+	local outcomes = D.outcomes(row, info.quality, info.kind, info.itemLevel)
+	-- (class: "armor" / "weapon"; kind: where the prices came from, "live" / "last" / "tsm")
+	local v = { itemID = info.itemID, name = info.name, link = info.link, quality = info.quality, class = info.kind,
+		itemLevel = info.itemLevel, minLevel = info.minLevel, vendor = info.vendor, row = rowNo, by = by, house = house }
+	if not outcomes then
+		-- nothing in the table: TradeSkillMaster's own disenchant value
+		local tsm = _G.TSM_API and _G.TSM_API.GetCustomPriceValue
+		local ok, d = false, nil
+		if tsm then ok, d = pcall(tsm, "Destroy", "i:" .. info.itemID) end
+		if not (ok and type(d) == "number" and d > 0) then
+			return nil, row and "no table row and no TSM value" or "no table row for its level"
+		end
+		v.source, v.kind, v.gross, v.parts = "tsm", "tsm", d, {}
+		return Finish(v, house)
+	end
+	v.source, v.parts, v.gross = "table", {}, 0
+	local worst = 0
+	for _, o in ipairs(outcomes) do
+		local price, kind, age, n = P.price(o.itemID, house)
+		if not price then return nil, ("no price for %s"):format(D.MATS[o.itemID] or tostring(o.itemID)) end
+		v.parts[#v.parts + 1] = { itemID = o.itemID, chance = o.chance, count = o.count, price = price, kind = kind, age = age, n = n,
+			value = o.chance * o.count * price }
+		v.gross = v.gross + o.chance * o.count * price
+		if RANK[kind] > worst then worst, v.kind = RANK[kind], kind end
+		if kind == "last" then v.age = math.max(v.age or 0, age or 0) end
+	end
+	return Finish(v, house)
+end
+
+-- where a value's prices came from, in a few words: "live prices", "prices read 12 min ago", "TSM"
+function V.sourceText(v)
+	if v.source == "tsm" then return "TSM's disenchant value" end
+	if v.kind == "live" then return "live prices" end
+	if v.kind == "last" then return ("prices read %s ago"):format(Core.age(v.age)) end
+	return "TSM prices"
+end
+
+local function Pct(x) return ("%g%%"):format(math.floor(x * 1000 + 0.5) / 10) end
+V.pct = Pct
+
+-- /eh value <item>
+Core.command("value", function(rest)
+	if not rest or rest == "" then Print("/eh value <shift-click an item>: what it is worth disenchanted, and how that is made up.") return end
+	local v, why = V.of(rest)
+	if not v then
+		Print("%s: %s.", rest, why == "loading" and "the client has not loaded it yet; try again in a moment" or tostring(why))
+		return
+	end
+	Print("%s: disenchant %s, %s after the %s%% cut (%s). Vendor %s. Buy at or under %s%s.", v.link or v.name, Core.money(v.gross), Core.money(v.net),
+		tostring(v.cut), V.sourceText(v), Core.money(v.vendor), Core.money(v.maxBuy),
+		v.best == "vendor" and " (the vendor pays more than disenchanting)" or (" (" .. tostring(v.margin) .. "% margin)"))
+	if v.source == "table" then
+		Print("  %s %s, row %d (by %s):", D.QUALITY[v.quality] or "?", v.class or "?", v.row,
+			v.by == "req" and ("required level " .. tostring(v.minLevel)) or ("item level " .. tostring(v.itemLevel)))
+		for _, part in ipairs(v.parts) do
+			Print("  %s x %s %s at %s (%s) = %s", Pct(part.chance), tostring(part.count), D.MATS[part.itemID] or "?", Core.money(part.price),
+				P.kindText(part.kind, part.age, part.n), Core.money(part.value))
+		end
+	end
+end, "/eh value <item>: what an item is worth disenchanted, and how that is made up")

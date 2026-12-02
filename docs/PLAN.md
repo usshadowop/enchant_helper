@@ -1,9 +1,10 @@
 # Enchant Helper: plan
 
-An auction house addon for **World of Warcraft: Forever** that finds green (and later blue) weapons and armor listed
+An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: draft plan, nothing built yet. Working name `EnchantHelper` (folder, `.toc`, global table).
+Status: 0.1.0 built (live material prices, disenchant values, the tooltip lines); the scanner (0.2.0) is next. The
+addon is `EnchantHelper` (folder, `.toc`, global table); its command is `/eh`.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
 `Gethe/wow-ui-source`, 1.60.1 (71139)), **[guides]** third-party Forever guides, general and not checked in the game,
@@ -146,7 +147,8 @@ Checked against the API documentation **[doc]**:
 
 **The scan:**
 
-- **One browse per required-level band**, green weapons and armor, cheapest first.
+- **One browse per required-level band**, weapons and armor of every quality that disenchants (green, blue, purple:
+  the owner's choice), cheapest first.
   - Read rows until `minPrice` is over the band's highest max buy; every row at or under its own max buy is a hit.
   - The class comes from `C_Item.GetItemInfoInstant(itemID)`, which needs no server data. The band comes from the
     query.
@@ -156,9 +158,9 @@ Checked against the API documentation **[doc]**:
   first, ready for the press.
 - **Not `ReplicateItems`** for now: its cooldown and size on Forever are not measured, and its rows carry no auction
   number to buy with.
-- **The request gate is shared with Item Sniper** and every other auction house addon (quick start, section 5). Two
-  scanners going flat out starve each other. To start with: one scanner at a time, and a warning when Item Sniper's
-  scan is running.
+- **Enchant Helper runs by itself** (the owner's choice): a separate addon, not used at the same time as Item Sniper,
+  so the request gate (quick start, section 5) is its own. It still asks the gate before every request, because the
+  game's own auction house window uses it too.
 
 ## 4. Disenchanting what was bought
 
@@ -181,8 +183,8 @@ The guides disagree (required level or item level, chances given as "about"), so
 
 ## 6. Selling the materials
 
-Item Sniper already posts commodities (auto post, bait guard, undercuts). To start with, leave selling the mats to
-Item Sniper. Enchant Helper only reads their prices.
+Item Sniper already posts commodities (auto post, bait guard, undercuts), and can sell the mats on another visit.
+Enchant Helper runs on its own, so it may get its own posting later; until then it only reads the materials' prices.
 
 ## 7. Building it, version by version
 
@@ -190,12 +192,12 @@ Each step is its own version (`## Version:`, `CHANGELOG.md`), with tests on the 
 
 | Version | What |
 |---|---|
-| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/eh value <item>`. |
+| 0.1.0 (built) | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/eh value <item>`. |
 | 0.2.0 | The scanner and a **Deals** window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
 | 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
 | 0.4.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
 | 0.5.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band; settings window; minimap button. |
-| later | Blues (a shard every time), using measured tables by default, sharing the gate with Item Sniper (each takes turns), TSM's `DBMarket` as a fallback material price. |
+| later | Using measured tables by default; posting the materials. |
 
 ## 8. Repository setup (from the quick start)
 
@@ -219,12 +221,14 @@ Small tests before building on them:
    Bracers of Spirit (green cloth wrist, requires level 14): 4s 40c, against a min buyout of 4s 99c, region sale average
    3s 79c, vendor 2s 38c. Staff of Orgrimmar (green two-hand staff, soulbound, no required level): 10s 68c, vendor
    16s 14c. **[game]** `TSM_API.GetCustomPriceValue("Destroy", ...)` returns the same: 1068 (copper) for the staff, so
-   an addon can read it. Still to check: which odds TSM uses (compare with `DBMarket` of Strange Dust, Greater Magic
-   Essence and Small Glimmering Shard).
+   an addon can read it. **Answered [game]:** TSM's odds are the guides' 75 / 20 / 5. With TSM's `DBMarket` of Strange
+   Dust 144c, Greater Magic Essence 504c and Small Glimmering Shard 454c, the table gives the bracers 4s 44c, against
+   TSM's 4s 40c (within 1%; the prices were read at different times). All three item IDs were confirmed in the game.
 
-## 10. Open questions for the owner
+## 10. The owner's decisions
 
-- **Margin:** how far under the disenchant value to buy (20% to start?).
-- **Blues:** in from the start, or greens only?
-- **Running with Item Sniper:** at the same time (they share the request gate), or one at a time?
-- **Which house:** your faction's (5% cut), the neutral one (15%), or both, each with its own prices?
+- **Margin:** 20% under the disenchant value after the cut (a setting, `/eh margin`).
+- **Qualities:** all of them that disenchant: green, blue and purple. Purples and blues under item level 20 use TSM's
+  `Destroy` until measured results exist (the sources give no counts or disagree).
+- **Item Sniper:** Enchant Helper is a separate addon that runs by itself, not at the same time.
+- **Which house:** both. The math uses the house you are at: its cut (5% or 15%) and its own material readings.

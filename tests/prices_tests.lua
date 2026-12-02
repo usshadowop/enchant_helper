@@ -1,0 +1,145 @@
+-- The materials' live prices (Prices.lua): read at the auction house every 15 s, averaged with the bait guard, kept per
+-- house, falling back to the last reading, then TradeSkillMaster; and the warm-up.
+local env = ...
+local W, check, lastChat, EH = env.W, env.check, env.lastChat, env.EH
+local P, D = EH.Prices, EH.Data
+local db = EnchantHelperDB
+
+local function sends() local n = 0; for _, s in ipairs(W.ah.sendLog or {}) do if s.name == "SearchForItemKeys" then n = n + 1 end end return n end
+
+W.zone, W.subzone = "Orgrimmar", ""
+EH.House.reset()
+-- listed now: Strange Dust 1s 44c, Greater Magic Essence 5s 4c, Small Glimmering Shard 4s 54c (the owner's TSM
+-- figures, 1.60.1); Soul Dust has two listings, the cheapest counts
+W.ah.setCommodity(10940, { { unitPrice = 144, quantity = 274 } })
+W.ah.setCommodity(10939, { { unitPrice = 504, quantity = 40 } })
+W.ah.setCommodity(10978, { { unitPrice = 454, quantity = 12 } })
+W.ah.setCommodity(11083, { { unitPrice = 900, quantity = 5 }, { unitPrice = 850, quantity = 3 } })
+
+print("== nothing is read while the auction house is shut")
+W.run(30)
+check(sends() == 0, "no request with the auction house shut")
+check(P.price(10940) == nil, "no price yet (and no TSM value): nil")
+
+print("== the auction house opens: one request for every material at once")
+W.fire("AUCTION_HOUSE_SHOW")
+check(sends() == 1 and W.ah.sendLog[#W.ah.sendLog].keys == 24, "one SearchForItemKeys for all 24 materials, sent at once")
+W.run(0.5)
+local p, kind, age, n = P.price(10940)
+check(p == 144 and kind == "live" and n == 1, "Strange Dust: 1s 44c, live, from one reading")
+check(P.price(11083) == 850, "Soul Dust: the cheapest of its listings")
+check(P.price(11176) == nil, "Dream Dust, not listed: no reading, no price")
+check(P.state.lastGot == 4, "the answer gave four materials")
+
+print("== every 15 seconds, when the gate is open")
+W.run(10)
+check(sends() == 1, "nothing more within 15 s")
+W.run(5)
+check(sends() == 2, "the second reading at 15 s")
+W.run(14)
+W.ah.lastSend = W.now + 2 -- (someone else's request holds the gate for two seconds, just before the next reading is due)
+W.run(1)
+check(sends() == 2, "the gate is shut when the next reading is due: it waits")
+W.run(2)
+check(sends() == 3, "and goes when the gate opens")
+W.run(1)
+p, kind, age, n = P.price(10940)
+check(p == 144 and n == 3, "three readings now")
+
+print("== the bait guard: a reading far under the others is left out")
+W.ah.setCommodity(10940, { { unitPrice = 60, quantity = 1 } }) -- one Strange Dust at 60c, a bait
+W.run(15)
+p, kind, age, n = P.price(10940)
+check(sends() == 4 and p == 144 and n == 3, "1s 44c still: the 60c reading is more than 20% under the median")
+W.ah.setCommodity(10940, { { unitPrice = 130, quantity = 200 } }) -- the market moves down a little
+W.run(15)
+p, kind, age, n = P.price(10940)
+check(p == math.floor((144 * 3 + 130) / 4 + 0.5) and n == 4, "a reading within 20% counts: the average follows the market")
+
+print("== an answer that is not ours is left alone")
+W.run(14)
+local was = P.state.answers
+W.ah.browse = { { itemKey = { itemID = 2589, itemLevel = 5, itemSuffix = 0 }, minPrice = 50, totalQuantity = 3 } }
+P.state.waiting = { at = GetTime(), house = "faction" }
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(P.state.waiting ~= nil and P.state.answers == was, "a browse answer with none of the materials: still waiting for ours")
+W.ah.browse = { { itemKey = { itemID = 11176, itemLevel = 0, itemSuffix = 0 }, minPrice = 0, totalQuantity = 0 } }
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(P.state.waiting == nil and P.state.answers == was + 1, "an answer that names a material, even with none listed, is ours")
+P.state.waiting = { at = GetTime(), house = "faction" }
+W.run(6)
+check(P.state.waiting == nil or P.state.waiting.at > GetTime() - 5, "a missing answer is given up on after 5 s")
+
+print("== the auction house closes: no more requests")
+W.fire("AUCTION_HOUSE_CLOSED")
+local before = sends()
+W.run(60)
+check(sends() == before, "nothing is sent with it shut")
+p, kind = P.price(10940)
+check(kind == "live", "a minute later the price is still live (readings of the last 5 minutes)")
+W.run(300)
+p, kind, age = P.price(10940)
+check(p == 130 and kind == "last" and age >= 300, "after 5 minutes: the last reading, with its age (" .. tostring(age) .. " s)")
+
+print("== TradeSkillMaster only for a material never read here")
+W.tsm.DBMarket = { [11176] = 1500, [10940] = 999 }
+p, kind = P.price(11176)
+check(p == 1500 and kind == "tsm", "Dream Dust, never read: TSM's DBMarket, marked as TSM")
+p, kind = P.price(10940)
+check(p == 130 and kind == "last", "Strange Dust: our own last reading beats TSM's figure")
+W.noTSM = true
+check(P.price(11176) == nil, "no TSM loaded: no price")
+W.noTSM = false
+
+print("== each house has its own readings")
+W.zone, W.subzone = "Stranglethorn Vale", "Booty Bay"
+EH.House.reset()
+p, kind = P.price(10940)
+check(p == 999 and kind == "tsm", "at the neutral AH the Horde AH's readings do not count (TSM fills in)")
+W.zone, W.subzone = "Orgrimmar", ""
+EH.House.reset()
+check(P.price(10940) == 130, "back at the Horde AH, its own")
+
+print("== the warm-up: a few minutes of readings before anything is bought")
+db.warm = {}
+local done, sofar, need = P.warmState()
+check(not done and sofar == 0 and need == 180, "no readings: not warmed up (180 s needed)")
+W.fire("AUCTION_HOUSE_SHOW")
+W.run(61)
+done, sofar = P.warmState()
+check(not done and sofar >= 59 and sofar <= 61, "a minute in: not yet (" .. tostring(sofar) .. " s)")
+W.run(125)
+done = P.warmState()
+check(done, "three minutes of readings: warmed up")
+W.fire("AUCTION_HOUSE_CLOSED")
+W.run(120)
+W.fire("AUCTION_HOUSE_SHOW")
+W.run(1)
+check(P.warmState(), "two minutes at the mailbox and back: still warmed up")
+W.fire("AUCTION_HOUSE_CLOSED")
+W.run(330)
+W.fire("AUCTION_HOUSE_SHOW")
+W.run(1)
+done, sofar = P.warmState()
+check(not done and sofar <= 2, "more than 5 minutes away: it starts again")
+W.fire("AUCTION_HOUSE_CLOSED")
+
+print("== /eh prices, /eh check, /eh")
+W.chat = {}
+W.slash("prices")
+check(lastChat("Strange Dust: 1s 30c (live", true) ~= nil or lastChat("Strange Dust: ", true) ~= nil, "/eh prices lists Strange Dust")
+check(lastChat("Dream Dust: 15s (TSM)", true) ~= nil, "a TSM price says so")
+local lines = 0
+for _, l in ipairs(W.chat) do if l:find("^.-:  ") then lines = lines + 1 end end
+check(lines == 24, "one line per material (" .. lines .. ")")
+W.chat = {}
+W.slash("check")
+check(lastChat("24 materials, 24 named as expected, 0 differ, 0 not loaded yet", true) ~= nil, "/eh check: every ID gives the name expected")
+W.items[11083].name = "Something Else"
+W.chat = {}
+W.slash("check")
+check(lastChat("11083: the client says Something Else, the addon expects Soul Dust", true) ~= nil and lastChat("1 differ", true) ~= nil, "a wrong ID is named")
+W.items[11083].name = "Soul Dust"
+W.chat = {}
+W.slash("")
+check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/eh value", true) ~= nil, "/eh says the state of things and lists the commands")
