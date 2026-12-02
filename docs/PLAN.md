@@ -198,8 +198,9 @@ Small tests before building on them:
    is it near ours? **Partly answered [game]:** TSM's tooltip shows a "Disenchant Value" on Forever. Buccaneer's
    Bracers of Spirit (green cloth wrist, requires level 14): 4s 40c, against a min buyout of 4s 99c, region sale average
    3s 79c, vendor 2s 38c. Staff of Orgrimmar (green two-hand staff, soulbound, no required level): 10s 68c, vendor
-   16s 14c. Still to check: that `TSM_API` returns the same, and which odds TSM uses (compare with
-   `DBMarket` of Strange Dust, Greater Magic Essence and Small Glimmering Shard).
+   16s 14c. **[game]** `TSM_API.GetCustomPriceValue("Destroy", ...)` returns the same: 1068 (copper) for the staff, so
+   an addon can read it. Still to check: which odds TSM uses (compare with `DBMarket` of Strange Dust, Greater Magic
+   Essence and Small Glimmering Shard).
 
 ## 10. Open questions for the owner
 
