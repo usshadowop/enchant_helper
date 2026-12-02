@@ -8,7 +8,8 @@ Status: draft plan, nothing built yet. Working name `EnchantHelper` (folder, `.t
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
 `Gethe/wow-ui-source`, 1.60.1 (71139)), **[guides]** third-party Forever guides, general and not checked in the game,
 **[unverified]** believed, not proven. The two owner rules at the top of the quick start hold here too: Forever, not
-Classic; never the whisper sound.
+Classic; never the whisper sound. A third for this addon: **live auction house data beats TSM.** TSM's figures are
+always older than a fresh reading, so prices come from the auction house itself, and TSM only fills a gap.
 
 ---
 
@@ -57,8 +58,27 @@ TSM's Tooltip Settings can change that. TSM ships a Forever version (v4.15.10, N
 - TSM's documentation does not say where its disenchant odds come from, or whether they are Forever's.
 - Its code is not public: no GitHub repository, and the download sits behind CurseForge. Its licence would not let us
   copy its tables anyway.
-- So: show TSM's `Destroy` beside our own figure. It is a cross-check and a fallback, not the buy rule. A 14-day
-  average reacts slowly when material prices move, and our own figure uses the materials' prices right now.
+- **TSM's data is always older than a live reading** (owner's rule). Buying runs only on our own figure: the odds
+  table with the materials' live prices. One `SearchForItemKeys` reads every material, so keeping them fresh costs
+  one request every half minute or so.
+- Away from the auction house, the tooltip uses the last live reading and says how old it is. TSM's `Destroy` fills
+  in only for an item we have no reading for, marked as TSM's. Beside our figure it is a cross-check, nothing more.
+
+**Warm-up: a few minutes of scanning before anything is bought** (owner's idea).
+- **When the auction house opens:** the addon reads every material every 15 seconds (one request each time) and starts
+  the band browses.
+- **Buying waits** until the materials have a few minutes of readings (3 minutes to start with; a setting). Deals found
+  in the meantime are listed but greyed out, priced from what is known so far.
+- **Readings are saved per house** between visits.
+  - A reading older than 5 minutes does not count toward the warm-up, as in Item Sniper's AvgMinListed.
+  - A quick trip to the mailbox does not start it again.
+- **Each material's price, first that exists:**
+  1. AvgMinListed over this visit's readings, with Item Sniper's bait guard, so one odd listing cannot move it.
+  2. The last live reading, with its age.
+  3. TSM's `DBMarket`, marked as TSM's. For a material nobody has listed, for one.
+  4. None: an item that needs it gets no disenchant value and is not bought.
+- **TSM's `Destroy`** stands in for our whole figure only for an item our table has no row for. Blues under item level
+  20 are one example, where the sources disagree.
 
 ## 2. Disenchanting in Forever
 
@@ -170,9 +190,9 @@ Each step is its own version (`## Version:`, `CHANGELOG.md`), with tests on the 
 
 | Version | What |
 |---|---|
-| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", with TSM's `Destroy` beside it when TSM is loaded. `/eh value <item>`. |
+| 0.1.0 | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/eh value <item>`. |
 | 0.2.0 | The scanner and a **Deals** window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
-| 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal; a spending cap per session and per item; never your own auctions; a list of what was bought. |
+| 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
 | 0.4.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
 | 0.5.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band; settings window; minimap button. |
 | later | Blues (a shard every time), using measured tables by default, sharing the gate with Item Sniper (each takes turns), TSM's `DBMarket` as a fallback material price. |
