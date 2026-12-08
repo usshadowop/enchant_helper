@@ -34,6 +34,10 @@
 	  a new average scan starts ("Avg scan: always", then 2, 5, 10 and 15 minutes; Prices.lua) and the state line says
 	  what the scans are doing.
 
+	* 0.9.0 (the owner's asks): the Sessions & disenchant button (the window of DisenchantWindow.lua: numbered
+	  sessions, the items to disenchant, what they made and sold) and the End session / Start session button beside it;
+	  a Mouse wheel buys tick box under the Buy button (the setting `wheel`, as /df wheel).
+
 	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
 ]]
 
@@ -49,7 +53,7 @@ local BTN_W, BTN_H = 175, 22
 local DEAL_ROWS, DEAL_H = 8, 16
 
 local frame = CreateFrame("Frame", "DisenchantFlipsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-frame:SetSize(WIDTH, 358 + 60 + DEAL_ROWS * DEAL_H + 66)
+frame:SetSize(WIDTH, 386 + 60 + DEAL_ROWS * DEAL_H + 66 + 26)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
 frame:SetMovable(true)
@@ -294,8 +298,16 @@ local matsButton = Button("matsEvery", "Avg scan: always", COL2, -318, nil, "How
 	function(_, mouse) Core.set("matsEvery", Win.nextMatsEvery(P.every(), mouse == "RightButton")) end)
 matsButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
+-- sessions (0.9.0) -------------------------------------------------------------------------
+Button("sessions", "Sessions & disenchant", PAD, -346, nil, "The numbered sessions: what each bought, the items still to disenchant (one press each), the materials they made, what has sold, and the profit (/df de).",
+	function() if DF.DisenchantWindow then DF.DisenchantWindow.toggle() end end)
+Button("session", "End session", COL2, -346, nil, "Ends the open session now: nothing more is bought until you start the next one. A session also ends by itself when it is tapped out (under 5% of Most per session left). When none is open: starts the next (/df session end, /df session start).",
+	function()
+		if DF.Session.current() then DF.Session.finish("button") else DF.Session.start() end
+	end)
+
 -- the deals ------------------------------------------------------------------------------
-local DEALS_Y = -350
+local DEALS_Y = -378
 Heading("Deals", DEALS_Y)
 local scanText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 scanText:SetPoint("TOPLEFT", PAD, DEALS_Y - 14)
@@ -458,10 +470,23 @@ buyText:SetWidth(WIDTH - 2 * PAD - 130 - 8)
 buyText:SetJustifyH("LEFT")
 buyText:SetJustifyV("TOP")
 Win.buyLabel = buyText
+-- the mouse wheel, on and off (0.9.0, the owner's ask: "put the mouse wheel buys as a checkbox on the main window")
+local wheelBox = CreateFrame("CheckButton", "DisenchantFlipsWheelBox", frame, "UICheckButtonTemplate")
+wheelBox:SetSize(24, 24)
+wheelBox:SetPoint("TOPLEFT", PAD - 4, BUY_Y - 58)
+local wheelLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (its own label, as the Ignore list's ticks)
+wheelLabel:SetPoint("LEFT", wheelBox, "RIGHT", 2, 0)
+wheelLabel:SetText("Mouse wheel buys")
+Win.wheelLabel = wheelLabel
+wheelBox:SetScript("OnClick", function(self) Core.set("wheel", self:GetChecked() and true or false) end)
+Tip(wheelBox, "Mouse wheel buys", "Ticked: while the auction house is open, every tick of the mouse wheel is a press of Buy (and the wheel does not zoom the camera). Lists and chat still scroll. The same as /df wheel on|off and the option.")
+Win.wheelBox = wheelBox
 local function ShowBuying()
 	buyButton:SetText(Buy.buttonText())
 	nextText:SetText(Buy.nextText())
 	buyText:SetText(Buy.sessionText())
+	wheelBox:SetChecked(Core.get("wheel") and true or false)
+	Win.buttons.session:SetText(DF.Session.current() and "End session" or ("Start session " .. DF.Session.nextNumber()))
 end
 
 -- showing it ---------------------------------------------------------------------------

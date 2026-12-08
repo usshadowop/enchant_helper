@@ -18,7 +18,7 @@ function GetTime() return W.now end
 function time() return 1700000000 + math.floor(W.now) end
 function date(fmt, t) return "d" end
 function GetMoney() return W.money or 100000000 end
-function InCombatLockdown() return false end
+function InCombatLockdown() return W.combat and true or false end -- (DF: W.combat)
 function GetCursorInfo() return W.cursor and W.cursor.kind, W.cursor and W.cursor.id, W.cursor and W.cursor.link end
 function ClearCursor() W.cursor = nil end
 function PlaySound(kit)
@@ -37,6 +37,19 @@ W.loadedAddOns = {} -- (DF) other addons loaded: C_AddOns.IsAddOnLoaded(name)
 C_AddOns.IsAddOnLoaded = function(name) return W.loadedAddOns[name] and true or false end
 function SaveBindings() end
 function GetCurrentBindingSet() return 1 end
+-- (DF) a key that clicks a named button: kept as the game shows it, "CLICK <name>:LeftButton"
+function SetBindingClick(key, name, mouse) W.bindings[key] = "CLICK " .. name .. ":" .. (mouse or "LeftButton") return true end
+-- (DF) spells: Disenchant (13262) by name; W.spells[id] = name for more
+C_Spell = { GetSpellName = function(id) return (W.spells and W.spells[id]) or (id == 13262 and "Disenchant") or nil end }
+-- (DF) the client's loot lines (GlobalStrings) and the backpack plus four bags
+LOOT_ITEM_SELF = "You receive loot: %s."
+LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
+LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d."
+LOOT_ITEM = "%s receives loot: %s."
+NUM_BAG_SLOTS = 4
+-- (DF) the cast running: W.casting = spell name, or nil
+function UnitCastingInfo(unit) if unit == "player" and W.casting then return W.casting end end
 SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889, RAID_WARNING = 8959, TELL_MESSAGE = 3081, LOOT_WINDOW_COIN_SOUND = 120 }
 -- hooksecurefunc("Name", fn): fn runs after the global function of that name, with the same arguments;
 -- hooksecurefunc(table, "Name", fn): the same for a function in a table (C_AuctionHouse.PostCommodity)
@@ -487,6 +500,10 @@ function Frame:SetValue(v) self._value = v end
 function Frame:GetValue() return self._value or 0 end
 function Frame:GetThumbTexture() return nil end
 function Frame:GetChecked() return self._checked end
+-- (DF) attributes, as a secure button keeps them; and a parent that can change
+function Frame:SetAttribute(k, v) self._attr = self._attr or {}; self._attr[k] = v end
+function Frame:GetAttribute(k) return self._attr and self._attr[k] end
+function Frame:SetParent(p) self._parent = p end
 function Frame:GetPoint(i)
 	local q = self._npts and self._npts[i or 1]
 	if q then return unpack(q, 1, 5) end
@@ -550,6 +567,25 @@ end
 function W.click(btn, mouse)
 	assert(btn and btn._scripts.OnClick, "a button with an OnClick")
 	W.press(function() btn._scripts.OnClick(btn, mouse or "LeftButton") end)
+end
+
+-- (DF) a press of a secure action button: its PreClick, then what the game would do, then its PostClick. W.casts
+-- gets one line a press: "<spell> <target-bag> <target-slot>" for a type "spell" button (Forever's template casts it
+-- and puts it on that bag slot when the spell waits for an item), "" when the button has no type (nothing happens).
+-- The test plays the cast's events.
+W.casts = {}
+function W.secureClick(btn, mouse)
+	W.press(function()
+		mouse = mouse or "LeftButton"
+		if btn._scripts.PreClick then btn._scripts.PreClick(btn, mouse, false) end
+		local kind = btn:GetAttribute("type")
+		if kind == "spell" then
+			W.casts[#W.casts + 1] = ("%s %s %s"):format(tostring(btn:GetAttribute("spell")), tostring(btn:GetAttribute("target-bag")), tostring(btn:GetAttribute("target-slot")))
+		else
+			W.casts[#W.casts + 1] = ""
+		end
+		if btn._scripts.PostClick then btn._scripts.PostClick(btn, mouse, false) end
+	end)
 end
 
 -- items ---------------------------------------------------------------------

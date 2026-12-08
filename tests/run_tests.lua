@@ -99,6 +99,7 @@ assert(loadfile(HARNESS .. "/scan_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/buy_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/ignore_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/menu_tests.lua"))(env)
+assert(loadfile(HARNESS .. "/session_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/ui_tests.lua"))(env)
 
 print(failures == 0 and "\nALL TESTS PASSED" or ("\n" .. failures .. " FAILURE(S)"))

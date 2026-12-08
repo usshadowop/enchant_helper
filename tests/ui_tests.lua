@@ -17,7 +17,7 @@ P.note(10940, 144, 100, "faction"); P.note(10939, 504, 10, "faction"); P.note(10
 for _, s in ipairs(Core.SETTINGS) do Core.set(s.key, s.default) end
 
 print("== the settings: what the options panel, the window and the commands share")
-check(#Core.SETTINGS == 19, "nineteen settings: margin, warm-up, scan, buy at a press, mouse wheel, most for one item, most per session, least profit, TSM values, the two warnings (0.6.0), how often the materials are read (0.6.0), price average, bait guard, two cuts, tooltip lines, minimap button, trace")
+check(#Core.SETTINGS == 20, "twenty settings: margin, warm-up, scan, buy at a press, mouse wheel, most for one item, most per session, least profit, TSM values, the two warnings (0.6.0), own drop rates (0.9.0), how often the materials are read (0.6.0), price average, bait guard, two cuts, tooltip lines, minimap button, trace")
 check(Core.setting("average").default == 60 and db.average == 60, "the price average starts at a minute (the owner's choice)")
 check(Core.settingText("average") == "1 min" and Core.settingText("margin") == "20%" and Core.settingText("tooltip") == "on",
 	"a setting as text: 1 min, 20%, on")
@@ -52,12 +52,12 @@ for _, i in ipairs(cat.layout.initializers) do
 	if i.kind == "header" then headers[#headers + 1] = i.name end
 	if i.setting then order[#order + 1] = i.setting.variable end
 end
-check(kinds.slider == 11 and kinds.checkbox == 8 and kinds.button == 1, "eleven sliders, eight tick boxes, one button")
-check(table.concat(headers, ", ") == "Buying, Material prices, Auction house cut, Display, Finding faults, Window", "in sections: " .. table.concat(headers, ", "))
+check(kinds.slider == 12 and kinds.checkbox == 8 and kinds.button == 1, "twelve sliders, eight tick boxes, one button")
+check(table.concat(headers, ", ") == "Buying, Disenchanting, Material prices, Auction house cut, Display, Finding faults, Window", "in sections: " .. table.concat(headers, ", "))
 check(order[1] == "DISENCHANTFLIPS_MARGIN" and order[3] == "DISENCHANTFLIPS_SCAN" and order[4] == "DISENCHANTFLIPS_BUY" and order[5] == "DISENCHANTFLIPS_WHEEL"
 	and order[6] == "DISENCHANTFLIPS_CAPITEM" and order[7] == "DISENCHANTFLIPS_CAPSESSION" and order[8] == "DISENCHANTFLIPS_MINPROFIT" and order[9] == "DISENCHANTFLIPS_BUYTSM"
-	and order[10] == "DISENCHANTFLIPS_WARNNOTSM" and order[11] == "DISENCHANTFLIPS_WARNOVERTSM" and order[12] == "DISENCHANTFLIPS_MATSEVERY"
-	and order[13] == "DISENCHANTFLIPS_AVERAGE" and order[18] == "DISENCHANTFLIPS_MINIMAP" and order[19] == "DISENCHANTFLIPS_TRACE", "each under its own variable name, in order")
+	and order[10] == "DISENCHANTFLIPS_WARNNOTSM" and order[11] == "DISENCHANTFLIPS_WARNOVERTSM" and order[12] == "DISENCHANTFLIPS_OWNRATES" and order[13] == "DISENCHANTFLIPS_MATSEVERY"
+	and order[14] == "DISENCHANTFLIPS_AVERAGE" and order[19] == "DISENCHANTFLIPS_MINIMAP" and order[20] == "DISENCHANTFLIPS_TRACE", "each under its own variable name, in order")
 local all = true
 for _, s in ipairs(Core.SETTINGS) do
 	local st = W.settings.byVar["DISENCHANTFLIPS_" .. s.key:upper()]

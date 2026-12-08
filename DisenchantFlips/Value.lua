@@ -164,9 +164,20 @@ function V.of(item, house)
 	house = house or DF.House.current()
 	local row, rowNo, by = D.rowFor(info.minLevel, info.itemLevel)
 	local outcomes = D.outcomes(row, info.quality, info.kind, info.itemLevel)
+	-- (0.9.0: once the item has `ownRates` disenchants of your own, what they gave replaces the table: Disenchant.lua)
+	local least = tonumber(Core.db().ownRates) or 0
+	local own, ownN = nil, nil
+	if least > 0 and DF.Disenchant then own, ownN = DF.Disenchant.outcomes(info.itemID, least) end
 	-- (class: "armor" / "weapon"; kind: where the prices came from, "live" / "last" / "tsm")
 	local v = { itemID = info.itemID, name = info.name, link = info.link, quality = info.quality, class = info.kind,
 		itemLevel = info.itemLevel, minLevel = info.minLevel, vendor = info.vendor, row = rowNo, by = by, house = house }
+	if own and #own > 0 then
+		local gross, parts, kind, age = V.gross(own, house)
+		if gross then
+			v.source, v.gross, v.parts, v.kind, v.age, v.ownN = "own", gross, parts, kind, age, ownN
+			return Finish(v, house)
+		end
+	end
 	if not outcomes then
 		-- nothing in the table: TradeSkillMaster's own disenchant value
 		local tsm = _G.TSM_API and _G.TSM_API.GetCustomPriceValue
@@ -187,6 +198,10 @@ end
 -- where a value's prices came from, in a few words: "live prices", "prices read 12 min ago", "TSM"
 function V.sourceText(v)
 	if v.source == "tsm" then return "TSM's disenchant value" end
+	if v.source == "own" then
+		return ("your own %d disenchants, %s"):format(v.ownN or 0, v.kind == "live" and "live prices" or v.kind == "last"
+			and ("prices read " .. Core.age(v.age) .. " ago") or "TSM prices")
+	end
 	if v.kind == "live" then return "live prices" end
 	if v.kind == "last" then return ("prices read %s ago"):format(Core.age(v.age)) end
 	return "TSM prices"
@@ -206,16 +221,31 @@ function V.breakdown(v, buyout)
 	if v.source == "tsm" then
 		out[#out + 1] = ("No table row for its level (%s): TradeSkillMaster's disenchant value, %s."):format(
 			v.by == "req" and ("required level " .. tostring(v.minLevel)) or ("item level " .. tostring(v.itemLevel)), M(v.gross))
+	elseif v.source == "own" then
+		out[#out + 1] = ("Your own results, %d disenchants of it (/df detable):"):format(v.ownN or 0)
 	else
 		out[#out + 1] = (("%s %s, table row %s (by %s):"):format(D.QUALITY[v.quality] or "?", v.class or "?", tostring(v.row),
 			v.by == "req" and ("required level " .. tostring(v.minLevel)) or ("item level " .. tostring(v.itemLevel))):gsub("^%l", string.upper))
+	end
+	if v.source ~= "tsm" then
 		for _, part in ipairs(v.parts or {}) do
-			out[#out + 1] = ("  %s x %s %s at %s (%s) = %s"):format(Pct(part.chance), tostring(part.count), D.MATS[part.itemID] or "?",
+			out[#out + 1] = ("  %s x %s %s at %s (%s) = %s"):format(Pct(part.chance), ("%g"):format(math.floor(part.count * 10 + 0.5) / 10), D.MATS[part.itemID] or "?",
 				M(part.price), P.kindText(part.kind, part.age, part.n), M(math.floor(part.value + 0.5)))
 		end
 		out[#out + 1] = ("Disenchant value (the sum): %s"):format(M(v.gross))
 		local tsm = V.tsmDestroy(v.itemID)
 		if tsm then out[#out + 1] = ("  (TradeSkillMaster's disenchant value, to compare: %s)"):format(M(math.floor(tsm + 0.5))) end
+	end
+	-- (0.9.0: what your own disenchants of it gave, beside the table, until they replace it)
+	if v.source ~= "own" and DF.Disenchant then
+		local own, n = DF.Disenchant.outcomes(v.itemID, 1)
+		if own then
+			local bits = {}
+			for _, o in ipairs(own) do
+				bits[#bits + 1] = ("%s %s x%g"):format(Pct(o.chance), D.MATS[o.itemID] or "?", math.floor(o.count * 10 + 0.5) / 10)
+			end
+			out[#out + 1] = ("Your own %d disenchant%s of it gave: %s."):format(n, n == 1 and "" or "s", table.concat(bits, ", "))
+		end
 	end
 	out[#out + 1] = ("  - the auction house cut, %s%%: %s, what the materials bring in"):format(tostring(v.cut), M(v.net))
 	out[#out + 1] = ("  - your margin, %s%%: %s"):format(tostring(v.margin), M(v.deBuy))

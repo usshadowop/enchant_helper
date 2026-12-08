@@ -47,7 +47,15 @@ Sc.state.keys, Sc.state.deals = {}, {}
 Sc.forget()
 W.money = 100000 -- 10 gold
 local S = B.state
-S.pending, S.late, S.spent, S.count, S.profit = nil, {}, 0, 0, 0
+S.pending, S.late = nil, {}
+db.sessions, db.sessionOpen = {}, nil -- (0.9.0: purchases count to the open session)
+DF.Session.start(true)
+-- (0.9.0) the gold every session spent
+local function allSpent()
+	local n = 0
+	for _, s in ipairs(db.sessions) do n = n + (s.spent or 0) end
+	return n
+end
 
 ah.setCommodity(10940, { { unitPrice = 144, quantity = 274 } }) -- Strange Dust
 ah.setCommodity(10938, { { unitPrice = 300, quantity = 30 } })  -- Lesser Magic Essence
@@ -232,10 +240,15 @@ press()
 check(lastBid().auctionID == 9111, "it is bought")
 check(B.sessionLeft() == 10, "on its way, it counts against the limit already")
 settle()
-check(B.sessionLeft() == 10 and B.next() == nil, "10c left: nothing more fits")
+-- (0.9.0: 10c left is under 5% of the limit: the session is tapped out, and ends)
+check(DF.Session.current() == nil and db.sessions[1].why == "limit" and lastChat("Session 1 is tapped out", true) ~= nil, "10c left: the session is tapped out, and ends by itself")
+check(B.next() == nil and Win.buyButton and B.buttonText() == "Start session 2", "nothing more is bought; the Buy button reads Start session 2")
 press()
-check(lastBid().auctionID == 9111 and lastChat("Nothing bought: none of the 3 deals may be bought: for 2, the session's limit has 10c left", true) ~= nil, "a press buys nothing, and says the limit (the reason most deals share)")
+check(lastBid().auctionID == 9111 and lastChat("no session is open: press Start session 2", true) ~= nil, "a key press buys nothing, and says a session must be started")
+check(DF.Session.current() == nil, "a key press never starts a session")
 Core.set("capSession", 0)
+W.click(Win.buyButton)
+check(lastBid().auctionID == 9111 and DF.Session.current() and DF.Session.current().n == 2 and lastChat("Session 2 started.", true) ~= nil, "a click on the Buy button starts session 2, and buys nothing yet")
 check(B.sessionLeft() == nil and B.next() == b, "no session limit: the next pair is next")
 Core.set("minProfit", 2.2)
 check(B.why(b) == nil and B.why(c):find("under the least profit (2s 20c)", 1, true) ~= nil, "least profit 2s 20c: 2s 22c is bought, 2s 12c is not")
@@ -297,8 +310,8 @@ for _, r in ipairs(Win.dealRows) do if r:IsShown() and r.deal and r.deal.auction
 W.tooltipLines = {}
 ringRow:GetScript("OnEnter")(ringRow)
 check(ringRow.grey == true and table.concat(W.tooltipLines or {}, " | "):find("Not bought: its worth leans on TradeSkillMaster", 1, true) ~= nil, "the ring's row is greyed out, and its tooltip says why")
-check(strip(Win.buyLabel:GetText()):find("Key: none (/df key F8). Wheel: off.", 1, true) ~= nil and strip(Win.buyLabel:GetText()):find("Bought 9 for ", 1, true) ~= nil
-	and strip(Win.buyLabel:GetText()):find(" of 200g this session.", 1, true) ~= nil, "beside the button: the key, the wheel, the session: " .. strip(Win.buyLabel:GetText()):gsub("\n", " / "))
+check(strip(Win.buyLabel:GetText()):find("Key: none (/df key F8).", 1, true) ~= nil and strip(Win.buyLabel:GetText()):find("Session 2: bought 2 for ", 1, true) ~= nil
+	and strip(Win.buyLabel:GetText()):find(" of 200g.", 1, true) ~= nil, "beside the button: the key, the wheel, the session: " .. strip(Win.buyLabel:GetText()):gsub("\n", " / "))
 
 print("== the mouse wheel")
 check(next(W.overrides) == nil, "off to start with: the wheel is the game's")
@@ -456,7 +469,7 @@ local allHardware = true
 for _, bid in ipairs(bids()) do if not bid.hw then allHardware = false end end
 check(allHardware and #W.violations == 0, "every buyout was sent inside a key press, a click or a wheel tick (" .. #bids() .. " of them)")
 check((W.throttleViolations or 0) == 0, "no search or browse was sent while the game's gate was shut")
-check(GetMoney() == 100000 - S.spent + 300, "the gold spent is the gold counted (but for the purchase the fake auction house never took)")
+check(GetMoney() == 100000 - allSpent() + 300, "the gold spent is the gold counted (but for the purchase the fake auction house never took)")
 W.fire("AUCTION_HOUSE_CLOSED")
 Win.hide()
 for _, s in ipairs(Core.SETTINGS) do Core.set(s.key, s.default) end

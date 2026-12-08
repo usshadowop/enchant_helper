@@ -2,8 +2,8 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.8.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
-0.6.0, 0.7.0 and 0.8.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
+Written Dec 8, 2026, at **0.9.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+0.6.0 to 0.9.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this, then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
@@ -23,7 +23,40 @@ press, click or mouse-wheel tick (quick start, section 3), and Disenchant is a s
 "automatic" means: the addon searches and prices everything by itself, and each purchase and each disenchant is one
 press, as in Item Sniper.
 
-## For Fable: review 0.8.0, then 0.7.0, then 0.6.0
+## For Fable: review 0.9.0, then 0.8.0, then 0.7.0, then 0.6.0
+
+### 0.9.0 (the owner's asks: numbered sessions, a disenchant window, profit, own drop rates, the wheel tick box)
+
+Checked on the test client (712 checks) and read once by a second agent (its findings fixed: the button, a cast by hand
+taken for a press's, the loot window, other gold standing in for a sale, numbered `%1$s` loot strings, moving the
+window in combat). Two it raised were left: a session with more than 5% left but less than any deal stays open until
+End session (by design: the owner ends it), and a purchase given up on in the last session still counts against the
+next one's limit for a minute. It is the biggest change since
+0.5.0 and the first that casts: read it before building on it. What to read:
+
+1. **`Disenchant.lua`, the secure button.** `DisenchantFlipsDisenchantButton`, `SecureActionButtonTemplate, UIPanelButtonTemplate`,
+   type `spell` with `target-bag` / `target-slot`, registered for `AnyUp` and `AnyDown` (Forever's
+   `SecureActionButton_OnClick` acts on one of the two by `ActionButtonUseKeyDown`; its `OnActionButtonClick` uses the
+   bag slot only when `SpellCanTargetItem()`; both checked in the `forever` source). A first build used a macro
+   (`/cast` + `/use bag slot`); a review by a second agent showed that a `/cast` that fails (cooldown, spell unknown)
+   leaves `/use` to equip the bought item and swap the player's own gear into that slot, so it was changed before
+   shipping. `PreClick` keeps an aim only while the slot still holds that item and the cast started within 1.5 s;
+   nothing while a cast runs, in combat, or without Disenchant. Check in the game that spamming the key never equips.
+2. **The loot lines.** With auto loot off, a disenchant opens a loot window: the reading then lasts until
+   `LOOT_CLOSED` (60 s at most). `De.parseLoot` builds patterns from `LOOT_ITEM_SELF(_MULTIPLE)` and `LOOT_ITEM_PUSHED_SELF(_MULTIPLE)`,
+   English copies as a fallback. Disenchant loot in Forever may come as a loot window (auto loot) or pushed; both
+   should print a line. Only materials (`D.MATS`) count, for `De.WAIT` s after the cast, ending 2 s after the last.
+3. **`Session.lua`.** Sessions replace the login-to-logout session of 0.5.0: `Buy.state` spent / count / profit now
+   mirror the open session (`Se.sync`) and carry over logins. Tapped out at under 5% left. Nothing is bought with no
+   session open; only `B.press("button")` (a click) starts one. Sales: the `TakeInboxMoney` / `AutoLootMailItem` hooks
+   and `PLAYER_MONEY`; the gold must arrive within 10 s and cover the sale. Not proven: that the invoice is still
+   readable in the hook (it should be: the game answers later), and the 11th value of `GetInboxInvoiceInfo` (the
+   count) in Forever (`Blizzard_MailFrame/MailFrame.lua` on the `forever` branch reads it so).
+4. **`Value.lua`**: `source = "own"` when `ownRates` > 0 and the item has that many disenchants; the breakdown shows own
+   results beside the table otherwise. `Scan.lua` values deals with `V.of`, so own rates also move what is bought.
+5. **`DisenchantWindow.lua`**: re-parents the secure button at load (out of combat); not opened or closed in combat.
+
+**Builder's choices to confirm with the owner:** PLAN.md section 10, the 0.9.0 entry.
 
 ### 0.8.0 (the owner's ask: no buying before the first average scan; "Warming up" / "Live" at the top)
 
@@ -142,7 +175,7 @@ Forever (then the warning is noise there).
    somehow missing (`git ls-remote --heads origin`), start from the branch whose `.toc` has the highest version and
    ask before pushing anywhere but your own branch.
 2. **Set up the tests:** `pip install lupa` (the container has no `lua5.1`), then `python3 tests/run.py`. It must end
-   `ALL TESTS PASSED` (633 checks at 0.8.0).
+   `ALL TESTS PASSED` (712 checks at 0.9.0).
 3. **Ask the owner what the game did** (below) before building on top. Their trace file is the best evidence: with
    `/df trace on`, everything the addon asks and the game answers is saved in
    `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` under `DisenchantFlipsTrace` at `/reload` or logout.
@@ -159,6 +192,7 @@ Forever (then the warning is noise there).
 | 0.6.0 | The owner's asks: a question before buying an item TSM has no disenchant value for (or one far over TSM's value), the enchanter's wands left out, the Ignore list and its menu, how often the materials are read (`matsEvery`). See "For Fable" above. | Not tested |
 | 0.7.0 | The owner's asks: the right-click menu (`Menu.lua`), Remove and "ignored only" in the Ignore list, the value math in the window's tooltips (`Value.breakdown`), average scans of the materials (`average` long, a new one every `matsEvery`). See "For Fable" above. | Not tested |
 | 0.8.0 | The owner's ask: no buying until the first average scan is done; "Warming up m:ss" then "Live" beside the title, and "last scan ... ago". See "For Fable" above. | Not tested |
+| 0.9.0 | The owner's asks: numbered sessions (`Session.lua`), the Sessions & disenchant window (`DisenchantWindow.lua`) with one-press disenchant and the log (`Disenchant.lua`), own drop rates (`ownRates`), sales from the mail, profit per session, the mouse wheel tick box. See "For Fable" above. | Not tested |
 | 0.5.1 | Fixes from a code review (below): a refused buyout no longer blocks the other deals; other characters' auctions are never deals; the session limit counts unanswered purchases; `/df scan off` lets go of the browse list; the half-hour rule holds with TSM buying on; the scan copes with the game's own window sharing the browse list and with a list announced empty first. | Not tested |
 
 **Only the Deals list has been seen in the game** (the owner's screenshot at 0.5.1: Greater Magic Wands and Firestarter
@@ -231,29 +265,11 @@ on material prices older than half an hour not bought; the wheel off to start wi
 The plan's version table (`docs/PLAN.md`, section 7) has the outline; this is the working detail. Each is its own
 MINOR version with a changelog entry and tests.
 
-### 0.9.0: one-press disenchant, and the disenchant log (was 0.7.0, then 0.8.0; the owner's asks took those numbers)
+### 0.10.0: not set yet
 
-`docs/PLAN.md`, sections 4 and 5.
-
-- A secure button (`SecureActionButtonTemplate`, type `macro`, `/cast Disenchant` then `/use <bag> <slot>`), pointed
-  at the next item between presses; attributes cannot change in combat (`InCombatLockdown()`).
-- **Bought items come by mail** (seen with Item Sniper; quick start, section 7 has the mailbox calls). So the step
-  starts with taking them out of the mailbox (or telling the owner to), then finds them in the bags.
-- Works from `DisenchantFlipsDB.bought` (0.5.0: `{ t, auctionID, itemID, link, paid, worth, best, kind, source, house,
-  band, char }`): add a field when an entry is disenchanted or sold to a vendor, so it is done once. `best == "vendor"`
-  entries go to a vendor, not the button.
-- Never an item on the Ignore list (0.6.0) or in `Data.NO_DE_ITEMS`.
-- Only items the addon bought for disenchanting (matched by link), never equipped gear, never an item the vendor pays
-  more for. Disenchanting cannot be undone (Item Restoration is off on Forever).
-- A key binding, and a "Disenchant next (N left)" button in the window.
-- The log: after each cast (`UNIT_SPELLCAST_SUCCEEDED`), read what it gave from the loot lines (`LOOT_ITEM_SELF` /
-  `_MULTIPLE` patterns; quick start, section 9), and save item, required level, item level, class, quality and
-  materials. Once a group has enough results (50, say), the measured chances replace the guide table
-  (`Data.lua`); `/df detable` shows both. This also answers "required level or item level".
-
-### 0.10.0: the ledger
-
-Gold spent against the materials it gave, valued at their prices; profit per band and per day. In the window.
+0.9.0 built the one-press disenchant, the log and the ledger (per session). Candidates, to ask the owner: profit per
+level band and per day across sessions; selling the materials (posting; Item Sniper can do it meanwhile); the TSM
+comparison below; taking bought items out of the mail by itself (Item Sniper's mailbox code; quick start, section 7).
 
 ### The TSM comparison (small; the owner agreed to it)
 
@@ -323,8 +339,10 @@ disenchant" for items worth more resold than disenchanted (`docs/PLAN.md`, secti
   material price gone wrong, which is the buying's biggest risk.
 - The GitHub repository is still `usshadowop/enchant_helper`; renaming it is the owner's call (GitHub forwards old
   links).
-- The disenchant table is the guides'; TSM's Forever odds agree within 1% on one item. Measured results replace it
-  (0.8.0).
+- The disenchant table is the guides'; TSM's Forever odds agree within 1% on one item. Measured results (0.9.0,
+  `db.detable`) replace it per item once `ownRates` is set; the owner did not say whether 25 should be the default.
+- 0.9.0's own choices to confirm: `docs/PLAN.md`, section 10, the 0.9.0 entry; and in the game, that spamming the
+  disenchant key never equips an item ("For Fable", 0.9.0, point 1).
 - 0.7.0's own choices to confirm: "Buy this one" in the right-click menu; the last scan's price counting as live for
   `matsEvery` and a minute more after it ended; buying still waiting for the 3-minute warm-up with scans far apart.
 - 0.6.0's own choices to confirm (`docs/PLAN.md`, section 10, last entry): the 200% over-TSM warning, how long "Buy

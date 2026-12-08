@@ -3,9 +3,58 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.8.0
+## 0.9.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Your ask: numbered sessions that end when tapped out or with an End session button, a window to disenchant what a
+session bought, the value of the materials it made, profit from what sells, and your own drop rates per item. Also
+the mouse wheel as a tick box on the main window.** Saved settings gained four tables and one setting (below); older
+settings load as they are.
+
+- **Sessions.** Every purchase belongs to a numbered session (session 1 opens by itself). A session ends by itself
+  when less than 5% of Most per session is left ("tapped out"), or when you press **End session** (the main window, the
+  new window, or `/df session end`). Between sessions nothing is bought: the Buy button reads **Start session 2** and
+  a click on it starts the next one (the key and the wheel never start one). An open session carries on across
+  logins and `/reload`. `/df session` shows the open one, `/df session 3` an older one.
+- **Sessions & disenchant window** (`/df de`, or the new button in the main window). It shows a session (the open one;
+  `<` and `>` step through the others): what it bought and spent, how many are disenchanted, the materials made,
+  what the unsold ones are worth at today's prices after the cut, what has sold, the profit so far, and the
+  potential profit. Under it, the items to disenchant, oldest first, and how many are still not in your bags.
+- **One press, one disenchant.** The **Disenchant next (N left)** button casts Disenchant on the first item of the
+  list. Bind a key to it with `/df dekey F9` (`/df dekey none` unbinds it). The game lets no addon cast by itself, so
+  each disenchant is a press. Nothing happens in combat. Only items the addon bought in a session go in the list:
+  never a bound item, never one on the Ignore list, never one the vendor pays more for.
+- **The log.** After each disenchant, the loot lines in chat say what it gave ("Disenchanted [item]: Strange Dust x2"
+  in chat). That goes to its session and to the item's own table.
+- **Sales.** When you take the gold of an "Auction successful" mail for a dust, essence or shard, the sale is counted
+  to the sessions that made that material, oldest first (as you agreed). Materials no session made are not counted.
+  `/df sales` lists the last ones.
+- **Your own drop rates.** `/df detable` lists the items you have disenchanted; `/df detable <item>` shows yours
+  beside the guide table. They show beside the table in a deal's value breakdown. New option **Use my drop rates
+  after** (Options, section Disenchanting): once an item has that many disenchants, yours replace the table in its
+  value. 0 to start with: never.
+- **Mouse wheel buys** is now a tick box under the Buy button. The line beside the Buy button now reads "Session 3:
+  bought 12 for 31g of 200g".
+
+What to watch for:
+- **Take what you bought out of the mailbox first.** Items still in the mail show as "not in your bags yet".
+- Purchases made before 0.9.0 have no session and are not in the list to disenchant; disenchant those by hand.
+- The window does not open or close in combat, and Escape does not close it (it holds a button the game protects):
+  use the X.
+- If a disenchant says "no materials seen in chat", the loot lines did not match: tell me what the chat line said.
+  With auto loot off, take the materials from the loot window within a minute; they count when it closes.
+- Spamming the disenchant key should do nothing while a cast runs. If an item is ever equipped by it, stop and tell
+  me.
+- A sale is counted only when its gold reaches your bags from the mail while this addon is loaded.
+
+Not tested in the game: all of it. Built and checked on the test client only (712 checks). Saved settings: new
+tables `sessions`, `sessionOpen`, `sales`, `detable` and the setting `ownRates`; the purchases list gains `session`,
+`de` and `mats` on each entry.
+
+## 0.8.0
+
+Build: `ba7bf26` ([zip](https://github.com/usshadowop/enchant_helper/archive/ba7bf26ddf385dba3033dd55cd704efe3487c6aa.zip))
 
 **Your ask: no buying until the first average scan is done, a "Warming up" countdown at the top of the window that
 turns to "Live", and beside it how long ago the last average scan finished.** Saved settings did not change.

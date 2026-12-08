@@ -53,7 +53,7 @@
 local DF = _G.DisenchantFlips
 local Core = DF.Core
 local Print = Core.Print
-local P, G, Sc, H, V, I = DF.Prices, DF.Gate, DF.Scan, DF.House, DF.Value, DF.Ignore
+local P, G, Sc, H, V, I, Se = DF.Prices, DF.Gate, DF.Scan, DF.House, DF.Value, DF.Ignore, DF.Session
 
 local B = {}
 DF.Buy = B
@@ -74,7 +74,7 @@ local S = {
 	warn = nil,      -- the question open before a purchase (0.6.0): { auctionID, itemID, text }
 	okItems = {},    -- item ID -> true: "Buy anyway" this session, not asked about again
 	noItems = {},    -- item ID -> true: "Don't buy" this session
-	spent = 0, count = 0, profit = 0, -- this session (since login or /reload)
+	spent = 0, count = 0, profit = 0, -- the open session (Session.lua keeps it; 0.9.0: until it is tapped out or ended)
 	presses = 0, idle = 0, saidAt = -100,
 }
 B.state = S
@@ -118,10 +118,16 @@ local function Refuse(auctionID, seconds, why)
 	S.refused[auctionID] = { untilAt = GetTime() + seconds, why = why }
 end
 
+-- (0.9.0) between sessions nothing is bought
+local function NoSession()
+	return ("no session is open: press Start session %d (the Buy button, or /df session start)"):format(Se.nextNumber())
+end
+
 -- why a deal is not bought right now; nil when it may be. The deal is one from Scan.list() (valued a moment ago).
 function B.why(d)
 	if not Core.get("buy") then return "buying is off (/df buy on)" end
 	if not G.isOpen() then return "the auction house is not open" end
+	if not Se.current() then return NoSession() end
 	if not P.warmState() then return "the warm-up is not done (" .. P.warmText() .. ")" end
 	if d.house ~= H.current() then return "it was found at the other auction house" end
 	if d.stale then return "it has not been seen for too long" end
@@ -167,6 +173,7 @@ function B.next()
 	if #list == 0 then
 		if not Core.get("buy") then return nil, "buying is off (/df buy on)" end
 		if not G.isOpen() then return nil, "the auction house is not open" end
+		if not Se.current() then return nil, NoSession() end
 		if not P.warmState() then return nil, "the warm-up is not done (" .. P.warmText() .. "), and no deals yet" end
 		return nil, "no deals at the moment"
 	end
@@ -202,7 +209,8 @@ end
 
 -- inside a key press, click or wheel tick: the one restricted call
 local function Send(d, how)
-	S.pending = { id = d.auctionID, at = GetTime(), price = d.buyout, how = how,
+	local cur = Se.current()
+	S.pending = { id = d.auctionID, at = GetTime(), price = d.buyout, how = how, session = cur and cur.n,
 		deal = { itemID = d.itemID, link = d.link, name = d.name, quality = d.quality, worth = d.worth, profit = d.profit, best = d.best,
 			kind = d.kind, source = d.source, house = d.house, band = d.band } }
 	S.late[d.auctionID] = nil -- (an earlier try at this auction that was given up on: this one stands for it now)
@@ -309,6 +317,12 @@ function B.press(how)
 		S.idle = S.idle + 1
 		return false
 	end
+	if how == "button" and not Se.current() then
+		-- (0.9.0: between sessions the Buy button reads "Start session N", and its click starts it; a key or a wheel
+		--  tick never does, so a press held on after the limit cannot start the next session by itself)
+		Se.start()
+		return false
+	end
 	local d, why = B.next()
 	if not d then
 		S.idle = S.idle + 1
@@ -349,9 +363,13 @@ local function Record(p)
 	local list = db.bought
 	list[#list + 1] = { t = time(), auctionID = p.id, itemID = d.itemID, link = d.link, name = d.name, quality = d.quality, paid = p.price, worth = d.worth,
 		best = d.best, kind = d.kind, source = d.source, house = d.house, band = d.band,
-		char = tostring(UnitName and UnitName("player") or "?") .. "-" .. tostring(GetRealmName and GetRealmName() or "?") }
+		char = tostring(UnitName and UnitName("player") or "?") .. "-" .. tostring(GetRealmName and GetRealmName() or "?"), session = p.session }
 	while #list > B.KEEP do table.remove(list, 1) end
-	S.spent, S.count, S.profit = S.spent + p.price, S.count + 1, S.profit + (d.worth - p.price)
+	local cur = Se.current()
+	if cur and p.session == cur.n then
+		S.spent, S.count, S.profit = S.spent + p.price, S.count + 1, S.profit + (d.worth - p.price)
+	end
+	Se.addPurchase(list[#list]) -- (its session's figures; a session this tapped out ends)
 end
 
 Core.on("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
@@ -495,6 +513,7 @@ Core.onSet(function(key) if key == "wheel" or key == "buy" then B.applyWheel() e
 function B.buttonText()
 	if S.pending then return "Buying..." end
 	if S.warn then return "Answer the question" end
+	if not Se.current() then return "Start session " .. Se.nextNumber() end
 	local d = B.next()
 	if d then return "Buy: " .. Core.money(d.buyout) end
 	return "Nothing to buy"
@@ -519,7 +538,13 @@ end
 -- the key, the wheel and what the session has spent
 function B.sessionText()
 	local cap = B.capSession()
-	return ("Key: %s. Wheel: %s.\nBought %d for %s%s this session."):format(B.keyText() or "none (/df key F8)", Core.get("wheel") and "on" or "off",
+	local cur = Se.current()
+	if not cur then
+		local last = Se.last()
+		return ("Key: %s.\nNo session open%s."):format(B.keyText() or "none (/df key F8)",
+			last and (": session " .. last.n .. (last.why == "limit" and " is tapped out" or " ended")) or "")
+	end
+	return ("Key: %s.\nSession %d: bought %d for %s%s."):format(B.keyText() or "none (/df key F8)", cur.n,
 		S.count, Core.money(S.spent), cap and (" of " .. Core.money(cap)) or "")
 end
 

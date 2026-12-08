@@ -3,13 +3,15 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.8.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+Status: 0.9.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
 minimap button; the new name; the scanner and the Deals list; press to buy, and 0.5.1's fixes to it from a code review;
 0.6.0: the warning before buying, the wands that cannot be disenchanted left out, the Ignore list, how often the
 materials are read; 0.7.0: the right-click menu, removing from the Ignore list, the value math in the window's tooltips,
 average scans of the materials; 0.8.0: no buying before the first average scan, the "Warming up" / "Live" state at the
-top of the window); one-press disenchant (0.9.0) is next.
-The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; buying, 0.6.0, 0.7.0 and 0.8.0 are not tested there yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
+top of the window; 0.9.0: numbered sessions, the Sessions & disenchant window with one-press disenchant, the
+disenchant log and the item's own drop rates, material sales matched to sessions, profit per session, which took in
+the ledger once planned for 0.10.0). Selling the materials, and the TSM comparison, are next.
+The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; buying, 0.6.0, 0.7.0, 0.8.0 and 0.9.0 are not tested there yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -223,8 +225,8 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.6.0 (built) | The owner's asks: **a warning before buying** an item TradeSkillMaster has no disenchant value for (and, the builder's addition, one whose value here is far over TSM's), with Buy anyway / Don't buy / Ignore item; **the enchanter's wands** (which cannot be disenchanted) left out; **the Ignore list** and its menu; **how often the materials are read** (15 s to 15 minutes). |
 | 0.7.0 (built) | The owner's asks: **a right-click menu** on the deals and the Ignore list (buy it, ignore it or take it off, the math in chat, the Ignore list); **Remove** and an "ignored only" view in the Ignore list; **the value math** on the window's tooltips; **average scans**: the materials read for the average's length, a new scan every so often (the settings `average` and `matsEvery`). |
 | 0.8.0 (built) | The owner's ask: **no buying until the first average scan is done**; "Warming up 2:45" counting down at the top of the window, then "Live", with how long ago the last average scan finished beside it. |
-| 0.9.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
-| 0.10.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
+| 0.9.0 (built) | The owner's asks: **numbered sessions** (tapped out under 5% of the session limit left, or End session; Start session for the next); **the Sessions & disenchant window** with **one-press disenchant** of what a session bought (a secure button and its key); **the disenchant log** (what each disenchant gave, per session and per item: **own drop rates**, which replace the table for an item after `ownRates` disenchants, 0 = never); **the value** of the materials made at today's prices, **sales** read from the mail matched to the sessions oldest first, **profit** so far and potential; the mouse wheel as a tick box on the main window. This took in the ledger (was 0.10.0). |
+| 0.10.0 | Not set yet. Candidates: profit per band and per day across sessions; selling the materials; the TSM comparison. |
 | any time | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
 | later | Using measured tables by default; posting the materials. |
 
@@ -317,3 +319,16 @@ Small tests before building on them:
   the two. One-press disenchant moves to 0.9.0, the ledger to 0.10.0. **Not decided by the owner (0.8.0, the builder's
   choices):** the Warm-up setting still applies on top (his is 3 minutes; 0 or 1 minute makes buying start with the
   first scan); "Not live" with the auction house shut; with no pauses the label says "last reading ... ago".
+- **0.9.0, the owner's ask** (Dec 8, 2026): numbered sessions that end when "tapped out at my max limit" or with "an end
+  session button"; "queue everything up to disenchant in a disenchant window"; "take the mats that created and make a
+  potential value output from current market prices. Then as we sell, actual value output or profit calculation";
+  "keep track of what is generated from what items so we can make our own % tables ... after say 25 destructions"; and
+  "put the mouse wheel buys as a checkbox on the main window". Three assumptions the owner approved ("those are safe
+  assumptions, build it"): a sale goes to the sessions that made that material, oldest first; one press per disenchant
+  (the game allows no more); bought items have to be taken out of the mail first. **Not decided by the owner (0.9.0,
+  the builder's choices):** own rates show beside the table and replace it only once `ownRates` is set (0 to start with,
+  the owner did not answer whether 25 should switch over by itself); "tapped out" is under 5% of the session limit left;
+  only a click on the Buy button (or either window's button, or `/df session start`) starts the next session, never the
+  key or the wheel; session 1 opens by itself; purchases from before 0.9.0 have no session and are not queued; a sale
+  counts only when its gold is taken from the mail while the addon is loaded; a disenchant whose loot lines were not
+  seen counts to the session but not to the item's rates.

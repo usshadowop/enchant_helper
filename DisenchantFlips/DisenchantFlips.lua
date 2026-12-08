@@ -53,14 +53,18 @@ DF.DEFAULTS = {
 	buy = true,       -- a press (the bound key, the Buy button, a wheel tick) buys the best deal (Buy.lua, 0.5.0)
 	wheel = false,    -- every tick of the mouse wheel is a press while the auction house is open (off, as in Item Sniper)
 	capItem = 20,     -- gold: the most a press spends on one item (0: no limit)
-	capSession = 200, -- gold: the most spent in one session, login to logout or /reload (0: no limit)
+	capSession = 200, -- gold: the most spent in one session (0.9.0: Session.lua; until then login to logout) (0: no limit)
 	minProfit = 0,    -- silver: a deal that makes less than this is listed, not bought
 	buyTSM = false,   -- buy deals whose worth leans on TradeSkillMaster too (off: the owner's rule, live data beats TSM's)
 	warnNoTSM = true, -- ask before buying an item TradeSkillMaster has no disenchant value for (the owner's ask, 0.6.0)
 	warnOverTSM = 200, -- %: ask before buying an item whose disenchant value here is this far over TSM's (0: never; 0.6.0)
 	matsEvery = 15,   -- seconds from the start of one average scan of the materials to the next (0.6.0; scans since 0.7.0)
 	ignore = {},      -- the Ignore list (Ignore.lua, 0.6.0): [itemID] = { name, link, t }
-	bought = {},      -- what was bought (Buy.lua): { t, itemID, link, paid, worth, best, house, ... }, the last 1000
+	bought = {},      -- what was bought (Buy.lua): { t, itemID, link, paid, worth, best, house, session, de, mats, ... }, the last 1000
+	sessions = {},    -- the numbered sessions (Session.lua, 0.9.0); sessionOpen: the open one's number
+	sales = {},       -- material sales counted to sessions (Session.lua, 0.9.0)
+	detable = {},     -- what each item gave disenchanted (Disenchant.lua, 0.9.0): [itemID] = { n, mats = { [matID] = { n, c } }, ... }
+	ownRates = 0,     -- disenchants of an item after which its own results replace the guide table (0: never; 0.9.0)
 	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)
 	window = {},      -- where the window was left (Window.lua): point, relative point, x, y
 	prices = {},      -- material readings, per house (Prices.lua)
@@ -173,7 +177,7 @@ Core.SETTINGS = {
 	{ key = "capItem", section = "Buying", name = "Most for one item", unit = "g", money = 10000, zero = "no limit", min = 0, max = 1000, step = 1,
 		tip = "A deal that costs more than this many gold is listed, not bought. 0: no limit. 20 gold to start with: a guard against a wrong value. Raise it if your deals cost more." },
 	{ key = "capSession", section = "Buying", name = "Most per session", unit = "g", money = 10000, zero = "no limit", min = 0, max = 10000, step = 10,
-		tip = "Once this many gold have been spent since you logged in (or reloaded), nothing more is bought. 0: no limit. 200 gold to start with." },
+		tip = "The most one session spends. A session ends by itself when less than 5% of this is left (tapped out), or when you press End session; nothing is bought until you start the next (the Buy button reads Start session). Sessions carry on across logins. 0: no limit. 200 gold to start with." },
 	{ key = "minProfit", section = "Buying", name = "Least profit", unit = "silver", money = 100, min = 0, max = 1000, step = 1,
 		tip = "In silver. A deal that makes less than this is listed, not bought. 0 to start with: anything worth more than it costs (a deal the vendor pays more for can make as little as 1 copper)." },
 	{ key = "buyTSM", section = "Buying", name = "Buy on TradeSkillMaster values", kind = "boolean",
@@ -182,6 +186,8 @@ Core.SETTINGS = {
 		tip = "Before buying an item TradeSkillMaster has no disenchant value for at all, ask first: some greens cannot be disenchanted. The question offers Buy anyway, Don't buy, and Ignore item. Needs TradeSkillMaster; without it nothing is asked." },
 	{ key = "warnOverTSM", section = "Buying", name = "Warn: over TSM's value by", unit = "%", zero = "never", min = 0, max = 1000, step = 25,
 		tip = "Before buying an item whose disenchant value here (before the cut) is more than this far over TradeSkillMaster's own disenchant value, ask first: a gap that wide often means a wrong price or a wrong table row. 200% (three times TSM's) to start with; 0: never ask." },
+	{ key = "ownRates", section = "Disenchanting", name = "Use my drop rates after", unit = " disenchants", zero = "never", min = 0, max = 500, step = 5,
+		tip = "Every disenchant you make with the Sessions & disenchant window (/df de) is written down: what each item gave. Once an item has this many, what yours gave replaces the guide table in its value. Until then your results show beside the table, in the value's breakdown and in /df detable. 0 to start with: never." },
 	{ key = "matsEvery", section = "Material prices", name = "New average scan every", unit = "s", min = 15, max = 900, step = 15,
 		tip = "How often a new average scan of the dusts, essences and shards starts, start to start (see Average scan length). The first starts when the auction house opens. Up to the scan's length and 15 s, the scans run into each other: a reading every 15 s and a running average. Longer, and the materials are not read between scans, which leaves those requests to the deal scan; the price then holds until the next scan ends. 15 seconds to start with (always scanning)." },
 	{ key = "average", section = "Material prices", name = "Average scan length", unit = "s", min = 15, max = 600, step = 15,
