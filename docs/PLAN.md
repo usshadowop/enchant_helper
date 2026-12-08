@@ -4,7 +4,7 @@ An auction house addon for **World of Warcraft: Forever** that finds weapons and
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
 Status: 0.3.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
-minimap button; the new name); the comparison with TSM (0.4.0) is next, then the scanner. The addon is `DisenchantFlips`
+minimap button; the new name); the scanner (0.4.0) is next. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -198,11 +198,11 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.1.0 (built) | Skeleton (`.toc`, core, saved settings, `/df`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/df value <item>`. |
 | 0.2.0 (built) | The owner's asks: **the Disenchant Flips window**, every feature on a button (an item's value by dropping it on a slot, material prices, the item ID check, which house counts, tooltip lines, minimap button); **an options panel** in the game's Options > AddOns (every setting as a slider or tick box); a **minimap button**; the material price average over **1 minute** (a setting). |
 | 0.3.0 (built) | **Renamed to Disenchant Flips** (the owner's choice): folder, `.toc`, global table, saved settings, `/df`. |
-| 0.4.0 | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
-| 0.5.0 | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
-| 0.6.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
-| 0.7.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
-| 0.8.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
+| 0.4.0 | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
+| 0.5.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
+| 0.6.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
+| 0.7.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
+| any time | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
 | later | Using measured tables by default; posting the materials. |
 
 ## 8. Repository setup (from the quick start)
@@ -244,4 +244,6 @@ Small tests before building on them:
   game's Options > AddOns menu. Both came in 0.2.0, with the minimap button, ahead of the scanner.
 - **The name** (Dec 8, 2026): **Disenchant Flips**, command `/df`. The GitHub repository keeps its name,
   `enchant_helper`, until the owner renames it (GitHub sends the old links on).
-- **TSM comparison before the scanner** (Dec 8, 2026): how our disenchant value compares with TSM's, item by item.
+- **TSM comparison** (Dec 8, 2026): agreed (how our disenchant value compares with TSM's, item by item). The owner then
+  restated the goal ("automatically look through AH postings for dis-enchantable items and find good deals to purchase
+  and dis-enchant and flip"), so the scanner goes first unless the owner says otherwise.
