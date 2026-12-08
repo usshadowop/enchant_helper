@@ -195,6 +195,43 @@ end
 local function Pct(x) return ("%g%%"):format(math.floor(x * 1000 + 0.5) / 10) end
 V.pct = Pct
 
+-- How a value is worked out, a line at a time, for the tooltips in the window (0.7.0, the owner's ask: "give me a math
+-- breakdown of the disenchant values ... so I can see how the math is being generated"). Each material: the chance of
+-- it, how many, its price and where that came from, what that adds; then the disenchant value, the auction house's cut,
+-- the margin, the vendor, and with a buyout the profit. The same figures as V.of, so the lines add up to its numbers
+-- (each rounded to the copper, as money is shown).
+function V.breakdown(v, buyout)
+	local M = Core.money
+	local out = { "|cffffd100How the value is worked out:|r" }
+	if v.source == "tsm" then
+		out[#out + 1] = ("No table row for its level (%s): TradeSkillMaster's disenchant value, %s."):format(
+			v.by == "req" and ("required level " .. tostring(v.minLevel)) or ("item level " .. tostring(v.itemLevel)), M(v.gross))
+	else
+		out[#out + 1] = (("%s %s, table row %s (by %s):"):format(D.QUALITY[v.quality] or "?", v.class or "?", tostring(v.row),
+			v.by == "req" and ("required level " .. tostring(v.minLevel)) or ("item level " .. tostring(v.itemLevel))):gsub("^%l", string.upper))
+		for _, part in ipairs(v.parts or {}) do
+			out[#out + 1] = ("  %s x %s %s at %s (%s) = %s"):format(Pct(part.chance), tostring(part.count), D.MATS[part.itemID] or "?",
+				M(part.price), P.kindText(part.kind, part.age, part.n), M(math.floor(part.value + 0.5)))
+		end
+		out[#out + 1] = ("Disenchant value (the sum): %s"):format(M(v.gross))
+		local tsm = V.tsmDestroy(v.itemID)
+		if tsm then out[#out + 1] = ("  (TradeSkillMaster's disenchant value, to compare: %s)"):format(M(math.floor(tsm + 0.5))) end
+	end
+	out[#out + 1] = ("  - the auction house cut, %s%%: %s, what the materials bring in"):format(tostring(v.cut), M(v.net))
+	out[#out + 1] = ("  - your margin, %s%%: %s"):format(tostring(v.margin), M(v.deBuy))
+	if v.best == "vendor" then
+		out[#out + 1] = ("A vendor pays %s, more than disenchanting: worth %s."):format(M(v.vendor), M(v.worth))
+	else
+		out[#out + 1] = ("A vendor pays %s: worth %s disenchanted."):format(M(v.vendor), M(v.worth))
+	end
+	out[#out + 1] = ("Buy at or under %s%s."):format(M(v.maxBuy),
+		(v.best ~= "vendor" and v.maxBuy > v.deBuy) and " (just under the vendor price, which is more than the margin leaves)" or "")
+	if buyout then
+		out[#out + 1] = ("Buyout %s: profit %s (worth minus buyout)."):format(M(buyout), M(v.worth - buyout))
+	end
+	return out
+end
+
 -- /df value <item>
 Core.command("value", function(rest)
 	if not rest or rest == "" then Print("/df value <shift-click an item>: what it is worth disenchanted, and how that is made up.") return end

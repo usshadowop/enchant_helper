@@ -28,12 +28,12 @@ check(Core.duration(45) == "45 s" and Core.duration(90) == "1 min 30 s" and Core
 print("== the commands")
 W.chat = {}
 W.slash("average 90")
-check(db.average == 90 and lastChat("readings of the last 1 min 30 s", true) ~= nil, "/df average 90: the live price reaches 90 s back")
+check(db.average == 90 and lastChat("Average scan length: 1 min 30 s. Live price: the average of the last 1 min 30 s", true) ~= nil, "/df average 90: the live price reaches 90 s back")
 W.slash("average 1:00")
 check(db.average == 60, "/df average 1:00: a minute")
 W.chat = {}
 W.slash("average 5")
-check(db.average == 60 and lastChat("Price average: 15 s to 10 min.", true) ~= nil, "/df average 5: under its range, refused")
+check(db.average == 60 and lastChat("Average scan length: 15 s to 10 min.", true) ~= nil, "/df average 5: under its range, refused")
 W.slash("warmup 2:30")
 check(db.warmup == 150, "/df warmup 2:30: 150 s")
 W.slash("warmup 99999")
@@ -70,7 +70,7 @@ for _, i in ipairs(cat.layout.initializers) do if i.setting == average then avgS
 local fmt = avgSlider.options.formatters and avgSlider.options.formatters[MinimalSliderWithSteppersMixin.Label.Right]
 check(avgSlider.options.minValue == 15 and avgSlider.options.maxValue == 600 and avgSlider.options.steps == 39 and fmt and fmt(60) == "1 min",
 	"the price average's slider: 15 s to 10 min in steps of 15 s, its value shown as \"1 min\"")
-check(avgSlider.tooltip and avgSlider.tooltip:find("average of its readings", 1, true) ~= nil, "every control has a tooltip")
+check(avgSlider.tooltip and avgSlider.tooltip:find("average of those readings", 1, true) ~= nil, "every control has a tooltip")
 local notified = margin.notified
 margin:SetValue(25)
 check(db.margin == 25, "moving the margin slider to 25: the margin is 25%")
@@ -109,7 +109,7 @@ print("== the window: the state of things")
 local st = strip(Win.status:GetText())
 check(st:find("Horde AH (5% cut). Margin 20%.", 1, true) ~= nil, "the auction house, its cut and the margin")
 check(st:find("Materials: 3 live, 0 older, 0 from TSM, 21 with no price.", 1, true) ~= nil, "how many materials have a live price")
-check(st:find("Live price: the average of the last 1 min. Warm-up: 0 of 180 s.", 1, true) ~= nil, "the price average and the warm-up")
+check(st:find("Live price: average of the last 1 min. Warm-up: 0 of 180 s.", 1, true) ~= nil, "the price average and the warm-up")
 check(st:find("Prices are read while the auction house is open.", 1, true) ~= nil, "the auction house is shut: says prices are read while it is open")
 W.fire("AUCTION_HOUSE_SHOW")
 W.run(1.1)

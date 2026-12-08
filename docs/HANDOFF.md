@@ -2,8 +2,8 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.6.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
-0.6.0 (the owner's four asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
+Written Dec 8, 2026, at **0.7.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+0.6.0 and 0.7.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this, then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
@@ -23,7 +23,56 @@ press, click or mouse-wheel tick (quick start, section 3), and Disenchant is a s
 "automatic" means: the addon searches and prices everything by itself, and each purchase and each disenchant is one
 press, as in Item Sniper.
 
-## For Fable: review 0.6.0 first
+## For Fable: review 0.7.0, then 0.6.0
+
+The owner asked for notes for Fable to review. 0.7.0 came the same day as 0.6.0, built on it, checked only on the test
+client (621 checks); a second read by another agent found six things (the warm-up broken while waiting for a far
+scan on return, missed readings sent back to back, a finished scan dated to the reopen, `/reload` and the docs, the
+button repeating "always", the 0.6.0 meaning of `matsEvery`), all fixed. The owner's words: "Have right click pop up a context menu that lets me add an item to the ignore
+list. Let me open the ignore list and remove items that are currently added as well. In the tooltip in the disenchant
+flips window give me a math breakdown ... Also let's start the session by doing an average scan that scans for whatever
+length of time our average is defined as ... then every x number of minutes based on our scan time value we set it
+will scan for that long to generate a new avg." What to review, in order of risk:
+
+1. **`Prices.lua`, the average scans** (`P.bursting`, `P.liveRange`, `Send`, the close of a scan in `P.update`,
+   `G.onOpen` (a scan whose last reading went out is kept; one cut short is thrown away; back waits for the next scan's time only when its first reading would land within `P.GAP` of the last reading, else one starts at once), the `Core.onSet` listener, `P.lastScan`, `P.liveText`, `P.shortText`, `P.scanNow`). `average` is now the
+   length of one scan; `matsEvery` the time from one scan's start to the next. While `matsEvery <= average + 15` the
+   behaviour is 0.5.1's (a reading every 15 s, a running average; `S.burst` stays nil). Longer: `S.burst` holds the
+   running scan; its readings keep to its 15 s marks (`startT + sends * 15`; marks already past when the gate frees are
+   stepped over, so held-back readings are never sent back to back); after the mark past `average` it is marked `last`, the next scan is due at `startT + matsEvery`, and it is
+   closed into `S.done[house]` (`from`, `to`, `n`) once no materials request is in flight. The live price
+   (`P.price`) averages the readings between `from` and `to`: the last finished scan's while it is younger than
+   `matsEvery + 60 s`, otherwise the running scan's so far (only while the auction house is open), otherwise none, so
+   the last price read counts with its age. `S.done` is not saved: after `/reload` the first scan's readings so far are
+   the price. Points to check: a scan whose last answer never comes (the gate's timeout releases it, so the close still
+   happens); the warm-up (`P.gap()` grows with `matsEvery`, so the pause does not break it; buying waits for the
+   `warmup` setting, 180 s, and two readings); a change of either setting during a scan (it goes on under the new
+   ones). `P.window()` no longer stretches past one reading (0.6.0's `every + 30`); in the running mode it is just
+   `average`.
+2. **`Menu.lua`, the right-click menu**: the addon's own frame (not `UIDropDownMenu` or `MenuUtil`, which were not
+   checked on Forever and would bring the game's own code into it). "Buy this one" calls `Buy.buy(d, "row")` inside the
+   click on the menu's own button, so it is a hardware event as a row click is; check that the game agrees. It is
+   placed with `GetCursorPosition() / UIParent:GetEffectiveScale()`, at `FULLSCREEN_DIALOG`, clamped to the screen;
+   in `UISpecialFrames` for Escape.
+3. **`Value.breakdown`**: the lines must add up to `V.of`'s numbers (the test checks the parts sum to `gross`). The
+   deal row's tooltip runs `V.of` again with the prices of now, so it can differ from the row's worth, which was
+   worked out when the deal was found; said in the changelog.
+4. **`Ignore.lua`**: the "Show: ignored only" view (`I.onlyIgnored`, `I.candidates(onlyIgnored)`, `I.show(onlyIgnored)`),
+   the Remove button per row, and the right-click on a row. Right-clicking a deal row no longer ignores at once (0.6.0
+   did): `tests/ignore_tests.lua` now goes through the menu.
+
+The stub gained `Frame:GetEffectiveScale` (DF). The 0.7.0 tests are in `tests/menu_tests.lua`.
+
+**What the owner should check in the game** (also in the 0.7.0 changelog): the menu opens at the mouse on a deal's
+right-click and every entry works ("Buy this one" really buys); the Ignore list's Remove buttons and "Show: ignored
+only"; the math lines on a deal's tooltip (do they fit on screen? There are about 12 lines); with "New average scan
+every" at 5 minutes, the window's state line counts "average scan running, n of 5 readings", then "next average scan
+in ...", and `/df prices` says "the average of a 1 min scan, a new one every 5 min".
+
+**Open questions for the owner (0.7.0):** whether "Buy this one" belongs in the menu; whether the math should also show
+on the game's own tooltips (bags, the auction house), not only in the window (it does not now: too long there).
+
+## For Fable: 0.6.0
 
 The owner asked for this note ("leave some info for Fable to review"). 0.6.0 was built in one sitting and checked
 only on the test client. What to review, in order of risk:
@@ -45,7 +94,7 @@ only on the test client. What to review, in order of risk:
    (which has `/forever/` pages) refused the fetch, so the IDs could not be checked against Forever's own database. No
    other list of greens that cannot be disenchanted was found; quest rewards and reputation gear can usually be
    disenchanted. The Ignore list and the no-TSM warning cover whatever else the game refuses.
-4. **`Prices.lua`, `matsEvery`**: `P.every()`, `P.window()` (never shorter than one reading and 30 s), `P.gap()`
+4. **`Prices.lua`, `matsEvery`** (reworked in 0.7.0, above): `P.every()`, `P.window()` (0.6.0: never shorter than one reading and 30 s), `P.gap()`
    (twice the reading time and 30 s, but the plain 5 minutes across a visit elsewhere, `S.openedAt`), and the warm-up's
    new rule of two readings at least (`warm[house].n`).
 5. **`Ignore.lua`** and its hooks in `Scan.lua` (`readKey`, `Look`, `Sc.list`, the `I.onChange` listener).
@@ -70,7 +119,7 @@ Forever (then the warning is noise there).
    somehow missing (`git ls-remote --heads origin`), start from the branch whose `.toc` has the highest version and
    ask before pushing anywhere but your own branch.
 2. **Set up the tests:** `pip install lupa` (the container has no `lua5.1`), then `python3 tests/run.py`. It must end
-   `ALL TESTS PASSED` (549 checks at 0.6.0).
+   `ALL TESTS PASSED` (621 checks at 0.7.0).
 3. **Ask the owner what the game did** (below) before building on top. Their trace file is the best evidence: with
    `/df trace on`, everything the addon asks and the game answers is saved in
    `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` under `DisenchantFlipsTrace` at `/reload` or logout.
@@ -85,6 +134,7 @@ Forever (then the warning is noise there).
 | 0.4.0 | The scanner (`Scan.lua`), the request gate and the trace (`Gate.lua`), the Deals list in the window. | Not tested |
 | 0.5.0 | Press to buy (`Buy.lua`, `Bindings.xml`): key, Buy button, row click, wheel; limits; the saved list of purchases. | Not tested |
 | 0.6.0 | The owner's asks: a question before buying an item TSM has no disenchant value for (or one far over TSM's value), the enchanter's wands left out, the Ignore list and its menu, how often the materials are read (`matsEvery`). See "For Fable" above. | Not tested |
+| 0.7.0 | The owner's asks: the right-click menu (`Menu.lua`), Remove and "ignored only" in the Ignore list, the value math in the window's tooltips (`Value.breakdown`), average scans of the materials (`average` long, a new one every `matsEvery`). See "For Fable" above. | Not tested |
 | 0.5.1 | Fixes from a code review (below): a refused buyout no longer blocks the other deals; other characters' auctions are never deals; the session limit counts unanswered purchases; `/df scan off` lets go of the browse list; the half-hour rule holds with TSM buying on; the scan copes with the game's own window sharing the browse list and with a list announced empty first. | Not tested |
 
 **Only the Deals list has been seen in the game** (the owner's screenshot at 0.5.1: Greater Magic Wands and Firestarter
@@ -157,7 +207,7 @@ on material prices older than half an hour not bought; the wheel off to start wi
 The plan's version table (`docs/PLAN.md`, section 7) has the outline; this is the working detail. Each is its own
 MINOR version with a changelog entry and tests.
 
-### 0.7.0: one-press disenchant, and the disenchant log
+### 0.8.0: one-press disenchant, and the disenchant log (was 0.7.0; the owner's asks took that number)
 
 `docs/PLAN.md`, sections 4 and 5.
 
@@ -177,7 +227,7 @@ MINOR version with a changelog entry and tests.
   materials. Once a group has enough results (50, say), the measured chances replace the guide table
   (`Data.lua`); `/df detable` shows both. This also answers "required level or item level".
 
-### 0.8.0: the ledger
+### 0.9.0: the ledger
 
 Gold spent against the materials it gave, valued at their prices; profit per band and per day. In the window.
 
@@ -250,6 +300,8 @@ disenchant" for items worth more resold than disenchanted (`docs/PLAN.md`, secti
 - The GitHub repository is still `usshadowop/enchant_helper`; renaming it is the owner's call (GitHub forwards old
   links).
 - The disenchant table is the guides'; TSM's Forever odds agree within 1% on one item. Measured results replace it
-  (0.7.0).
+  (0.8.0).
+- 0.7.0's own choices to confirm: "Buy this one" in the right-click menu; the last scan's price counting as live for
+  `matsEvery` and a minute more after it ended; buying still waiting for the 3-minute warm-up with scans far apart.
 - 0.6.0's own choices to confirm (`docs/PLAN.md`, section 10, last entry): the 200% over-TSM warning, how long "Buy
   anyway" and "Don't buy" hold, no warning when TSM has no Forever data.

@@ -3,11 +3,12 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.6.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+Status: 0.7.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
 minimap button; the new name; the scanner and the Deals list; press to buy, and 0.5.1's fixes to it from a code review;
 0.6.0: the warning before buying, the wands that cannot be disenchanted left out, the Ignore list, how often the
-materials are read); one-press disenchant (0.7.0) is next.
-The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; buying and 0.6.0 are not tested there yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
+materials are read; 0.7.0: the right-click menu, removing from the Ignore list, the value math in the window's tooltips,
+average scans of the materials); one-press disenchant (0.8.0) is next.
+The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; buying, 0.6.0 and 0.7.0 are not tested there yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -219,8 +220,9 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.4.0 (built) | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, worth, profit). Nothing is bought yet. A trace (`/df trace on`). The request gate shared by the scanner and the materials' reading (`Gate.lua`). |
 | 0.5.0 (built) | **Press to buy:** a key binding, the window's Buy button, a click on a deal's row, and the mouse wheel while the auction house is open (off to start with); `PlaceBid` on the best cached deal, one at a time, only after the warm-up; limits per item (20g to start with) and per session (200g), a least profit; deals valued by TSM listed, not bought, unless ticked; never your own auctions; a saved list of what was bought. |
 | 0.6.0 (built) | The owner's asks: **a warning before buying** an item TradeSkillMaster has no disenchant value for (and, the builder's addition, one whose value here is far over TSM's), with Buy anyway / Don't buy / Ignore item; **the enchanter's wands** (which cannot be disenchanted) left out; **the Ignore list** and its menu; **how often the materials are read** (15 s to 15 minutes). |
-| 0.7.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
-| 0.8.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
+| 0.7.0 (built) | The owner's asks: **a right-click menu** on the deals and the Ignore list (buy it, ignore it or take it off, the math in chat, the Ignore list); **Remove** and an "ignored only" view in the Ignore list; **the value math** on the window's tooltips; **average scans**: the materials read for the average's length, a new scan every so often (the settings `average` and `matsEvery`). |
+| 0.8.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
+| 0.9.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
 | any time | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
 | later | Using measured tables by default; posting the materials. |
 
@@ -295,3 +297,14 @@ Small tests before building on them:
   here is more than 200% over TSM's (the screenshot's Firestarter: 45s here, 11s at TSM; 0 turns it off); "Buy anyway"
   holds for that item until logout or /reload; "Don't buy" passes the item over until then; with TSM installed but
   holding no prices for Forever's materials, "no TSM value" warns about nothing.
+- **0.7.0, the owner's asks** (Dec 8, 2026): "Have right click pop up a context menu that lets me add an item to the
+  ignore list. Let me open the ignore list and remove items that are currently added as well. In the tooltip in the
+  disenchant flips window give me a math breakdown ... Also let's start the session by doing an average scan that scans
+  for whatever length of time our average is defined as ... It will scan mats for 1 minute to generate an Avg then use
+  that in its math. Then every x number of minutes based on our scan time value we set it will scan for that long to
+  generate a new avg." Built as asked: `average` is the length of a scan, `matsEvery` the time from one scan's start to
+  the next; with `matsEvery` no longer than the scan and 15 s, the scans run into each other (the old behaviour, still
+  the default). One-press disenchant moves to 0.8.0, the ledger to 0.9.0. **Not decided by the owner (0.7.0, the
+  builder's choices):** "Buy this one" in the menu; a finished scan's price counts as live for `matsEvery` and a minute
+  after it ended, then as older; the warm-up (3 minutes) still holds with scans far apart; the math shows on the
+  window's tooltips only, not on the game's own item tooltips.

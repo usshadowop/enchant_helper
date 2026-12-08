@@ -9,8 +9,13 @@
 
 	The menu (/df ignore, the window's "Ignore list" button): every item on the Deals list now, the most profit first,
 	then every item already ignored; a tick beside each. Ticked: ignored. An item can also be dropped on its slot, or
-	shift-clicked into /df ignore. Elsewhere: a right-click on a row of the Deals list, and the "Ignore item" button
-	of the warning before a purchase (Buy.lua), put that item on the list.
+	shift-clicked into /df ignore. Elsewhere: the right-click menu of a row of the Deals list (Menu.lua), and the
+	"Ignore item" button of the warning before a purchase (Buy.lua), put that item on the list.
+
+	0.7.0, the owner's ask: "Let me open the ignore list and remove items that are currently added." The "Show" button
+	switches to the ignored items alone (I.onlyIgnored; the right-click menu's "Open the Ignore list" opens it so), each
+	ignored row has a Remove button, and a right-click on a row opens the same menu as on a deal. A removed item stays
+	listed, unticked, until the list is closed, so a slip can be undone.
 ]]
 
 local DF = _G.DisenchantFlips
@@ -108,7 +113,8 @@ end
 
 -- what the menu lists: the items on the Deals list now (the most profit first), then the ignored ones not among them
 -- (by name), and those unticked since the menu was opened. Each: { itemID, link, name, ignored, noTSM (TradeSkillMaster has no disenchant value for it) }
-function I.candidates()
+function I.candidates(onlyIgnored)
+	if onlyIgnored == nil then onlyIgnored = I.onlyIgnored end
 	local out, seen = {}, {}
 	local function Add(id, link, name)
 		if seen[id] then return end
@@ -116,7 +122,7 @@ function I.candidates()
 		local tsm, loaded = V.tsmDestroy(id)
 		out[#out + 1] = { itemID = id, link = link, name = NameOf(id, link, name), ignored = I.has(id), noTSM = loaded and not tsm and V.tsmHasData() }
 	end
-	if DF.Scan then
+	if DF.Scan and not onlyIgnored then
 		for _, d in ipairs(DF.Scan.list()) do Add(d.itemID, d.link, d.name) end
 	end
 	local rest = {}
@@ -171,7 +177,7 @@ help:SetPoint("TOPLEFT", PAD, -30)
 help:SetWidth(WIDTH - 2 * PAD)
 help:SetJustifyH("LEFT")
 help:SetJustifyV("TOP")
-help:SetText("Ticked items are left out of the deals and never bought. Untick one to bring it back. The deals listed now come first, then what you ignored before. |cffff9900No TSM value|r: TradeSkillMaster has no disenchant value for it (it may not be disenchantable).")
+help:SetText("Ticked items are left out of the deals and never bought. Untick one, or press Remove, to bring it back; right-click a row for more. The deals listed now come first, then what you ignored before. |cffff9900No TSM value|r: TradeSkillMaster has no disenchant value for it (it may not be disenchantable).")
 
 -- the slot: drop an item on it to ignore it
 local slot = CreateFrame("Button", "DisenchantFlipsIgnoreSlot", frame)
@@ -184,7 +190,28 @@ slotArt:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
 slot:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 local slotText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 slotText:SetPoint("LEFT", slot, "RIGHT", 8, 0)
+slotText:SetWidth(130)
+slotText:SetJustifyH("LEFT")
 slotText:SetText("Drop an item here to ignore it.")
+
+-- the view: the deals and the ignored items, or the ignored items alone
+I.onlyIgnored = false
+local view = CreateFrame("Button", "DisenchantFlipsIgnoreView", frame, "UIPanelButtonTemplate")
+view:SetSize(140, 22)
+view:SetPoint("TOPRIGHT", -PAD, -90)
+view:SetScript("OnClick", function()
+	I.onlyIgnored = not I.onlyIgnored
+	I.page = 1
+	I.refresh()
+end)
+view:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText("Show", 1, 1, 1)
+	GameTooltip:AddLine("Switches between the deals listed now with the ignored items, and the ignored items alone.", 0.9, 0.9, 0.9, true)
+	GameTooltip:Show()
+end)
+view:SetScript("OnLeave", function() GameTooltip:Hide() end)
+I.viewButton = view
 local function TakeCursor()
 	local kind, id, link = GetCursorInfo()
 	if kind ~= "item" then return false end
@@ -199,7 +226,8 @@ I.slot = slot
 local function ShowItemTip(owner, e)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	if e.link then GameTooltip:SetHyperlink(e.link) elseif e.itemID then GameTooltip:SetHyperlink("item:" .. e.itemID) end
-	GameTooltip:AddLine(e.ignored and "Ignored: click to bring it back." or "Click to ignore it.", 0.9, 0.9, 0.9, true)
+	GameTooltip:AddLine(e.ignored and "Ignored: click (or Remove) to bring it back." or "Click to ignore it.", 0.9, 0.9, 0.9, true)
+	GameTooltip:AddLine("Right-click: a menu (ignore or remove it, the value math in chat).", 0.7, 0.7, 0.7, true)
 	GameTooltip:Show()
 end
 
@@ -220,9 +248,21 @@ for i = 1, ROWS do
 	row.name:SetJustifyH("LEFT")
 	if row.name.SetWordWrap then row.name:SetWordWrap(false) end
 	row.note = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	row.note:SetPoint("RIGHT", 0, 0)
+	row.note:SetPoint("RIGHT", -64, 0)
 	row.note:SetWidth(80)
 	row.note:SetJustifyH("RIGHT")
+	-- (on an ignored row: takes it off the list)
+	local remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+	remove:SetSize(60, 18)
+	remove:SetPoint("RIGHT", 0, 0)
+	remove:SetText("Remove")
+	remove:SetScript("OnClick", function()
+		local e = row.entry
+		if not e then return end
+		if I.remove(e.itemID) then Print("%s is no longer ignored.", e.link or e.name) end
+		I.refresh()
+	end)
+	row.remove = remove
 	-- (a click on the tick or anywhere on the row turns it over; the state shown always comes from the list)
 	local function Flip()
 		local e = row.entry
@@ -230,7 +270,15 @@ for i = 1, ROWS do
 		I.toggle(e.itemID, e.link, e.name)
 		I.refresh()
 	end
-	row:SetScript("OnClick", Flip)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(_, mouse)
+		local e = row.entry
+		if mouse == "RightButton" then
+			if e then DF.Menu.forItem(e.itemID, e.link, e.name) end
+			return
+		end
+		Flip()
+	end)
 	tick:SetScript("OnClick", Flip)
 	row:SetScript("OnEnter", function(self) if self.entry then ShowItemTip(self, self.entry) end end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -267,13 +315,15 @@ function I.refresh()
 			row.name:SetText(e.link or e.name)
 			row.name:SetTextColor(e.ignored and 0.6 or 1, e.ignored and 0.6 or 1, e.ignored and 0.6 or 1)
 			row.note:SetText(e.noTSM and "|cffff9900No TSM value|r" or "")
+			row.remove:SetShown(e.ignored)
 			row:Show()
 		else
 			row:Hide()
 		end
 	end
+	view:SetText(I.onlyIgnored and "Show: deals too" or "Show: ignored only")
 	if #list == 0 then
-		pageText:SetText("Nothing to show: no deals now, nothing ignored.")
+		pageText:SetText(I.onlyIgnored and "Nothing is ignored." or "Nothing to show: no deals now, nothing ignored.")
 	else
 		pageText:SetText(("%d ignored. Page %d of %d."):format(I.count(), I.page, pages))
 	end
@@ -281,8 +331,10 @@ function I.refresh()
 	nxt:SetEnabled(I.page < pages)
 end
 
-function I.show()
+-- onlyIgnored: true, the ignored items alone; false, the deals too; nil, as it was left
+function I.show(onlyIgnored)
 	if not Core.db() then return end
+	if onlyIgnored ~= nil then I.onlyIgnored, I.page = onlyIgnored and true or false, 1 end
 	if not frame:IsShown() then recent = {} end -- (opened anew: only what is ignored, and the deals)
 	frame:Show()
 	if frame.Raise then frame:Raise() end

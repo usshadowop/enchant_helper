@@ -508,6 +508,7 @@ function W.anchor(f)
 	return table.concat(out, ">")
 end
 function Frame:GetParent() return self._parent end
+function Frame:GetEffectiveScale() return 1 end -- (DF)
 function Frame:HasFocus() return false end
 UIParent = CreateFrame("Frame", "UIParent")
 Minimap = CreateFrame("Frame", "Minimap")

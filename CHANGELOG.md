@@ -3,9 +3,60 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.6.0
+## 0.7.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Your three asks: a right-click menu, taking items off the Ignore list, the value math in the window's tooltips, and
+average scans of the materials.** Saved settings did not change: `average` and `matsEvery` keep their values and
+meaning shifts as below; older settings load as they are.
+
+- **Right-click menu.** A right-click on a row of the Deals list no longer ignores the item at once: it opens a small
+  menu at the mouse with "Buy this one" (greyed out when a press would not buy it; hover it for why), "Add to the
+  Ignore list", "Show the value math in chat", "Open the Ignore list" and "Cancel". Escape closes it. The same menu
+  opens on a right-click in the Ignore list, with "Remove from the Ignore list" for an ignored item.
+- **Removing items from the Ignore list.** Each ignored item now has a **Remove** button, and the "Show: ignored only"
+  button at the top switches to just the items you ignored (the menu's "Open the Ignore list" opens it that way). A
+  removed item stays listed, unticked, until you close the list, so a slip can be ticked back. Unticking still works.
+- **The value math in the tooltip.** Hovering a deal in the window (or the Item value slot) now shows how its value is
+  worked out, line by line: each material as chance x count x price (and whether that price is live, from how many
+  readings, or older or TSM's) = what it adds; the sum (the disenchant value), TradeSkillMaster's own value beside it
+  to compare, minus the auction house cut, minus your margin, the vendor price, what to buy at or under, and for a
+  deal the buyout and the profit. It uses the prices of this moment, so on a deal found a while ago the figures can
+  differ a little from the row's.
+- **Average scans, as you described them.** Two settings, under Options > Material prices:
+  - **Average scan length** (was "Price average", 1 minute to start with): how long one scan reads the dusts,
+    essences and shards, a reading every 15 seconds (a 1 minute scan is 5 readings). The live price is their average.
+  - **New average scan every** (was "Read materials every", 15 seconds to start with): how often a new scan starts,
+    counted start to start. The first scan starts as soon as you open the auction house.
+
+  How they work together: with a 1 minute scan every 5 minutes, opening the auction house starts a scan; for a minute
+  the materials are read every 15 s, then reading stops and those 5 readings' average is the price. 5 minutes after
+  that scan started, a new one runs for a minute, and when it ends its average takes over. In between, the deal scan
+  has the auction house to itself. When the interval is no longer than the scan length plus 15 s (as with the 15 s
+  you start with), the scans run into each other: the materials are read every 15 s and the price is the average of
+  the last minute, exactly as before. The window's materials button now reads "Avg scan: always" and steps through
+  always, 2, 5, 10 and 15 minutes (skipping steps too short to pause after a long scan); `/df matscan 5m` and
+`/df average 90` still set them. The window's state line says
+  "average scan running, 2 of 5 readings" or "next average scan in 3 min".
+
+What to watch for: buying still waits for the warm-up (3 minutes of readings, two at least). With a 1 minute scan
+every 5 minutes it is done 3 minutes after you open the auction house; set Warm-up to 1 minute if you want buying to
+start right after the first scan. Leaving the auction house in the middle of a scan throws that scan away and starts
+a new one when you are back; coming back before the next scan is due waits for it, unless waiting would leave more
+than 5 minutes without a reading (that would restart the warm-up), and then a scan starts at once. If the deal scan
+holds the auction house past a reading's 15 s mark, that reading is skipped rather than sent late in a rush. If you
+set "Read materials every" to a minute or less in 0.6.0, that now means "always" again: a reading every 15 s, more
+requests than 0.6.0 sent at that setting. After a `/reload` the last scan is not remembered, so the prices show as
+older until the first new scan has a reading. After more than one interval away,
+the last scan's prices show as older ("last read ... ago") until a new scan has readings.
+
+Not tested in the game: all of it. Built and checked on the test client only (621 checks). A second read of the code by
+another agent found six things in the average scans and the button; all fixed before release.
+
+## 0.6.0
+
+Build: `49f4592` ([zip](https://github.com/usshadowop/enchant_helper/archive/49f45926818de959d7ff3ffa07a7c962f9fac1a3.zip))
 
 **Your four asks: a warning before buying an item TradeSkillMaster has no disenchant value for, the greens that cannot
 be disenchanted left out, an Ignore list, and how often the materials are read.** Saved settings gain four keys

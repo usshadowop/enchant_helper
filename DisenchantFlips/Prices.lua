@@ -2,8 +2,7 @@
 	Disenchant Flips  -  the materials' prices, read live at the auction house (loaded after House.lua; see the .toc)
 
 	The owner's rule: live auction house data beats TradeSkillMaster's, which is always older. So while the auction house
-	is open, every material is read every 15 seconds (the setting `matsEvery`, 0.6.0: the owner can make it as long as
-	15 minutes): one C_AuctionHouse.SearchForItemKeys for all 24 (up to 100 keys
+	is open, every material is read every 15 seconds: one C_AuctionHouse.SearchForItemKeys for all 24 (up to 100 keys
 	cost one request; quick start, section 5), answered at AUCTION_HOUSE_BROWSE_RESULTS_UPDATED with each item's lowest
 	price and how many are listed. A request goes only when the game's gate is open (IsThrottledMessageSystemReady).
 
@@ -16,6 +15,16 @@
 	2. "last": the newest reading of that house, however old; its age goes with it.
 	3. "tsm": TradeSkillMaster's DBMarket, for a material never read here (nobody had it listed, or never at this house).
 	4. nil: no price; an item that needs it gets no disenchant value.
+
+	Average scans (0.7.0, the owner's model): "start the session by doing an average scan that scans for whatever length
+	of time our average is defined as ... then every x minutes based on our scan time value it will scan for that long
+	to generate a new average." Two settings make it:
+	* `average` (60 s): how long one average scan lasts. Its readings, 15 s apart, are averaged into the live price.
+	* `matsEvery` (15 s to 15 minutes): how often a new average scan starts, start to start. While it is no longer than
+	  the average and 15 s, the scans run into each other: a reading every 15 s and the live price is the average of the
+	  last `average` seconds (as before 0.7.0; 15 s to start with). Longer, and the reading stops between scans: the
+	  live price is the average of the last finished scan, kept until the next one finishes (P.liveRange). The first scan
+	  starts when the auction house opens.
 
 	The warm-up (the owner's idea): buying (Buy.lua) waits until a house has had readings for `warmup` seconds
 	(180) in a row. A gap of more than 5 minutes between readings (P.GAP) starts it again; a quick trip to the mailbox
@@ -45,7 +54,7 @@ P.EVERY = 15     -- seconds between readings while the auction house is open, to
 P.GAP = 300      -- a longer gap between readings starts the warm-up again (longer when the readings are further apart: P.gap)
 P.EMPTY = 1      -- an answer with no rows at all is waited on this long for its rows (they can come after the event)
 P.TIMEOUT = G.TIMEOUT -- an answer not here by then is given up on (Gate.lua)
-P.KEEP = 40      -- readings kept per material and house
+P.KEEP = 50      -- readings kept per material and house (a 10-minute average scan is 41)
 
 local SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
 
@@ -55,19 +64,30 @@ P.state = S
 local function db() return Core.db() end
 local function now() return time() end
 
--- seconds between readings (the setting `matsEvery`, 0.6.0)
+-- seconds from the start of one average scan to the start of the next (the setting `matsEvery`, 0.6.0)
 function P.every()
 	local n = tonumber(db() and db().matsEvery) or P.EVERY
 	return math.max(P.EVERY, n)
 end
 
--- seconds: readings this recent make the live price (the setting `average`). Never shorter than the time between two
--- readings and a little more (the request can wait for the scan), so the newest reading always counts as live.
-function P.window()
-	local avg = tonumber(db().average) or 60
-	local every = P.every()
-	if every > P.EVERY and avg < every + 30 then return every + 30 end
-	return avg
+-- seconds: how long an average scan lasts, and in the running mode how far back the live price reaches (`average`)
+function P.window() return tonumber(db() and db().average) or 60 end
+
+-- true: average scans with a pause between them; false: readings every 15 s, the price a running average
+function P.bursting() return P.every() > P.window() + P.EVERY end
+
+-- the readings that make the live price, as time() seconds: from, to (nil: none counts as live)
+function P.liveRange(house)
+	house = house or DF.House.current()
+	local t = now()
+	if not P.bursting() then return t - P.window(), t end
+	-- (the last finished scan, until the next one is due to have ended, and a minute more: after a longer time away
+	--  from the auction house it is old, and the scan running now, or the last price read with its age, counts)
+	local done = S.done and S.done[house]
+	if done and t - done.to <= P.every() + 60 then return done.from, done.to end
+	local b = S.burst
+	if S.open and b and b.house == house and not b.closed then return b.from, t end -- (the scan running now: so far)
+	return nil
 end
 
 -- seconds: a gap between readings longer than this starts the warm-up again. Five minutes, or twice the time between
@@ -112,6 +132,7 @@ local function AnswerArrived(house)
 	if not w.since or Broken(w, t) then w.since, w.n = t, 0 end
 	w.n = (w.n or 0) + 1
 	w.last = t
+	if S.burst and S.burst.house == house then S.burst.n, S.burst.lastAt = (S.burst.n or 0) + 1, t end
 end
 
 -- done?, seconds so far, seconds needed. Done takes the time and two readings at least (with readings far apart, one
@@ -138,11 +159,14 @@ end
 function P.price(itemID, house)
 	house = house or DF.House.current()
 	local list = P.readings(house)[itemID]
-	local t, window = now(), P.window()
+	local t = now()
+	local from, to = P.liveRange(house)
 	if list and #list > 0 then
 		local recent = {}
-		for _, r in ipairs(list) do
-			if t - r.t <= window then recent[#recent + 1] = r.p end
+		if from then
+			for _, r in ipairs(list) do
+				if r.t >= from and r.t <= to then recent[#recent + 1] = r.p end
+			end
 		end
 		local newest = list[#list]
 		if #recent > 0 then
@@ -177,9 +201,36 @@ end
 local function Send()
 	local house = DF.House.current()
 	G.take("materials", { house = house, onTimeout = function() S.timeouts = (S.timeouts or 0) + 1 end })
-	S.sentAt = GetTime()
-	S.nextAt = S.sentAt + P.every()
+	local t = GetTime()
+	S.sentAt = t
 	S.sent = (S.sent or 0) + 1
+	if not P.bursting() then
+		S.burst = nil
+		S.nextAt = t + P.EVERY
+	else
+		local b = S.burst
+		if not b or b.closed or b.house ~= house then
+			-- a new average scan starts with this reading
+			b = { house = house, from = now(), startT = t, n = 0, sends = 0 }
+			S.burst = b
+			if G.tracing then G.trace("AVERAGE SCAN starts (%s): %s of readings, the next scan %s after this one starts", house, Core.duration(P.window()), Core.duration(P.every())) end
+		end
+		-- (the readings keep to the scan's 15 s marks, so a reading the gate held back a moment does not cost one)
+		-- (marks already past, because the scanner or a purchase held the gate, are stepped over, not sent back to back)
+		b.sends = b.sends + 1
+		local nextT = b.startT + b.sends * P.EVERY
+		while nextT <= t + 1 do
+			b.sends = b.sends + 1
+			nextT = b.startT + b.sends * P.EVERY
+		end
+		if nextT <= b.startT + P.window() + 0.01 then
+			S.nextAt = nextT
+		else
+			-- (this was the scan's last reading: the next scan starts `matsEvery` after this one started)
+			b.last = true
+			S.nextAt = b.startT + P.every()
+		end
+	end
 	if G.tracing then G.trace("SEND materials: SearchForItemKeys, %d keys (%s)", #D.MAT_ORDER, house) end
 	C_AuctionHouse.SearchForItemKeys(Keys(), SORTS)
 end
@@ -201,9 +252,50 @@ function P.update()
 		S.lastGot = 0
 		if G.tracing then G.trace("ANSWER materials: the list stayed empty for %.1f s, so none of the materials is listed", P.EMPTY) end
 	end
+	local cur = S.burst
+	if cur and cur.last and not cur.closed and not (b and b.who == "materials") then
+		-- the scan's last answer is in (or given up on): its readings are now the live price, until the next scan ends
+		cur.closed = true
+		S.done = S.done or {}
+		if (cur.n or 0) > 0 then S.done[cur.house] = { from = cur.from, to = cur.lastAt or now(), n = cur.n } end
+		if G.tracing then G.trace("AVERAGE SCAN done (%s): %d readings", cur.house, cur.n or 0) end
+	end
 	if GetTime() < S.nextAt then return end
 	if not G.listFree("materials") or not G.free() then return end
 	Send()
+end
+
+-- how long ago the last average scan finished here, and how many readings it had (nil: none yet this session)
+function P.lastScan(house)
+	local d = S.done and S.done[house or DF.House.current()]
+	if not d then return nil end
+	return now() - d.to, d.n
+end
+
+-- the scans in a few words, for the window: "average of the last 1 min" / "average of a 1 min scan every 5 min"
+function P.shortText()
+	if not P.bursting() then return ("average of the last %s"):format(Core.duration(P.window())) end
+	return ("average of a %s scan every %s"):format(Core.duration(P.window()), Core.duration(P.every()))
+end
+
+-- what the material reading is doing now, for the window (nil when the auction house is closed)
+function P.scanNow()
+	if not S.open then return nil end
+	if not P.bursting() then return "reading every 15 s" end
+	local b = S.burst
+	if b and not b.closed then return ("average scan running, %d of %d readings"):format(b.n or 0, math.floor(P.window() / P.EVERY) + 1) end
+	local wait = (S.nextAt or 0) - GetTime()
+	if wait <= 0 then return "average scan starting" end
+	return ("next average scan in %s"):format(Core.age(wait))
+end
+
+-- the live price's reach in words: "the average of the last 1 min" or "the average of a 1 min scan, a new one every 5 min"
+function P.liveText()
+	if not P.bursting() then return ("the average of the last %s (a reading every 15 s)"):format(Core.duration(P.window())) end
+	local text = ("the average of a %s scan, a new one every %s"):format(Core.duration(P.window()), Core.duration(P.every()))
+	local ago, n = P.lastScan()
+	if ago then text = text .. (" (the last: %d readings, finished %s ago)"):format(n, Core.age(ago)) end
+	return text
 end
 
 -- the answer: each material's lowest price and how many are listed
@@ -241,12 +333,38 @@ function P.onResults()
 end
 
 G.add(P.update)
--- the time between readings changed: the next one is due that long after the last one sent (sooner when shortened)
+-- the scan settings changed: the running scan goes on under the new ones; between scans, the next one is due
+-- `matsEvery` after the last one started (at once, when that is past or the scans now run into each other)
 Core.onSet(function(key)
-	if key ~= "matsEvery" or not S.sentAt then return end
-	S.nextAt = S.sentAt + P.every()
+	if (key ~= "matsEvery" and key ~= "average") or not S.open then return end
+	local b = S.burst
+	if not P.bursting() then
+		S.nextAt = math.min(S.nextAt, (S.sentAt or 0) + P.EVERY)
+	elseif b and b.last then
+		S.nextAt = b.startT + P.every()
+	elseif b and not b.last and S.sentAt then
+		S.nextAt = S.sentAt + P.EVERY
+	end
 end)
-G.onOpen(function() S.open, S.nextAt, S.openedAt = true, 0, now() end)
+G.onOpen(function()
+	local house = DF.House.current()
+	local b = S.burst
+	-- (a scan whose last reading went out before closing is finished; one cut short earlier is thrown away)
+	if b and b.last and not b.closed then
+		b.closed = true
+		S.done = S.done or {}
+		if (b.n or 0) > 0 then S.done[b.house] = { from = b.from, to = b.lastAt or now(), n = b.n } end
+	end
+	if b and not b.closed then S.burst, b = nil, nil end
+	S.open, S.nextAt, S.openedAt = true, 0, now()
+	-- a new scan starts at once, unless the last one here is recent enough that the next is not due yet and its
+	-- first reading comes within the warm-up's 5 minutes of the last one (waiting longer would break the warm-up)
+	local w = Warm(house)
+	if P.bursting() and b and b.house == house and w.last then
+		local wait = b.startT + P.every() - GetTime()
+		if wait > 0 and wait + (now() - w.last) <= P.GAP then S.nextAt = b.startT + P.every() end
+	end
+end)
 G.onClose(function() S.open = false end)
 Core.on("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() P.onResults() end)
 
@@ -284,8 +402,8 @@ end
 
 -- /df prices
 Core.command("prices", function()
-	Print("Material prices at the %s (%s; live: the average of the last %s):", DF.House.name(),
-		S.open and ("the auction house is open, reading every " .. Core.duration(P.every())) or "read when the auction house is open", Core.duration(P.window()))
+	Print("Material prices at the %s (%s; live: %s):", DF.House.name(),
+		S.open and "the auction house is open" or "read when the auction house is open", P.liveText())
 	for _, id in ipairs(D.MAT_ORDER) do
 		local p, kind, age, n = P.price(id)
 		Print("  %s: %s%s", D.MATS[id], p and Core.money(p) or "no price", p and (" (" .. P.kindText(kind, age, n) .. ")") or "")

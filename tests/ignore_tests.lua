@@ -1,6 +1,6 @@
 -- 0.6.0, the owner's asks: the warning before buying (no TradeSkillMaster disenchant value, or far over it), the greens
 -- that cannot be disenchanted (Data.NO_DE_ITEMS), the Ignore list and its menu (Ignore.lua), and how often the
--- materials are read (the setting matsEvery).
+-- materials are read (the setting matsEvery; how it times the scans since 0.7.0: menu_tests.lua).
 local env = ...
 local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
 local Core, P, G, Sc, B, Win, V, D, I = DF.Core, DF.Prices, DF.Gate, DF.Scan, DF.Buy, DF.Window, DF.Value, DF.Data, DF.Ignore
@@ -242,7 +242,7 @@ check(I.frame:IsShown(), "the window's Ignore list button opens it")
 W.click(Win.buttons.ignore)
 check(not I.frame:IsShown(), "and closes it")
 
-print("== a right-click on a deal's row ignores its item")
+print("== a right-click on a deal's row: its menu ignores the item (0.7.0: a menu, no longer at once)")
 W.run(1)
 local prDealRow
 for _, row in ipairs(Win.dealRows) do if row.deal and row.deal.itemID == PRICEY then prDealRow = row end end
@@ -250,7 +250,9 @@ n = #bids()
 check(prDealRow ~= nil, "the bracers are on the window's Deals list")
 W.chat = {}
 W.click(prDealRow, "RightButton")
-check(I.has(PRICEY) and #bids() == n and lastChat("Ignoring", true) ~= nil and dealOf(PRICEY) == nil, "ignored, not bought, said")
+check(DF.Menu.isOpen() and not I.has(PRICEY), "the menu opens; nothing ignored yet")
+W.click(DF.Menu.find("Add to the Ignore list"))
+check(not DF.Menu.isOpen() and I.has(PRICEY) and #bids() == n and lastChat("Ignoring", true) ~= nil and dealOf(PRICEY) == nil, "ignored, not bought, said")
 
 print("== /df ignore <item> and /df ignore list")
 W.chat = {}
@@ -264,12 +266,12 @@ check(B.why({ itemID = ODD, house = DF.House.current() }):find("Ignore list", 1,
 I.remove(ODD); I.remove(PRICEY); I.remove(FINE)
 check(I.count() == 0, "all taken off")
 
-print("== how often the materials are read")
-check(db.matsEvery == 15 and P.every() == 15 and P.window() == 60 and P.gap() == 300, "every 15 s to start with; the average over 1 min; a gap of 5 min restarts the warm-up")
+print("== how often the materials are read (the timing itself: menu_tests.lua, 0.7.0)")
+check(db.matsEvery == 15 and P.every() == 15 and P.window() == 60 and P.gap() == 300, "a scan always running to start with; the average over 1 min; a gap of 5 min restarts the warm-up")
 W.chat = {}
 W.slash("matscan 5m")
-check(db.matsEvery == 300 and lastChat("Materials are read every 5 min", true) ~= nil, "/df matscan 5m: every 5 minutes")
-check(P.window() == 330 and P.gap() == 630, "the live average reaches back past one reading; the warm-up's gap grows with it")
+check(db.matsEvery == 300 and lastChat("A new average scan every 5 min", true) ~= nil, "/df matscan 5m: every 5 minutes")
+check(P.gap() == 630, "the warm-up's gap grows with it")
 W.slash("matscan 2:30")
 check(db.matsEvery == 150, "/df matscan 2:30")
 W.slash("matscan 45")
@@ -278,43 +280,6 @@ W.slash("matscan 5")
 check(db.matsEvery == 45 and lastChat("15 s to 15 min", true) ~= nil, "under 15 s: refused, and why")
 Core.set("matsEvery", 15)
 W.run(1)
-check(Win.buttons.matsEvery:GetText() == "Materials every 15 s", Win.buttons.matsEvery:GetText())
-W.click(Win.buttons.matsEvery)
-check(db.matsEvery == 30 and Win.buttons.matsEvery:GetText() == "Materials every 30 s", "a click: the next step, 30 s")
-W.click(Win.buttons.matsEvery, "RightButton")
-check(db.matsEvery == 15, "a right-click: back to 15 s")
-W.click(Win.buttons.matsEvery, "RightButton")
-check(db.matsEvery == 600, "below 15 s: round to 10 min")
-W.click(Win.buttons.matsEvery)
-check(db.matsEvery == 15, "past 10 min: round to 15 s")
-
-Core.set("matsEvery", 300)
-W.run(20)
-local sent = P.state.sent
-W.run(120)
-check(P.state.sent == sent, "every 5 minutes: no reading in 2 minutes")
-W.run(200)
-check(P.state.sent == sent + 1, "then one")
-check(P.warmState(), "5 minutes between readings does not restart the warm-up")
-Core.set("matsEvery", 15)
-check(P.state.nextAt <= P.state.sentAt + 15 + 0.01, "made shorter: the next reading is due 15 s after the last one")
-sent = P.state.sent
-W.run(20)
-check(P.state.sent > sent, "and comes")
-
-print("== the warm-up with readings far apart")
-Core.set("matsEvery", 300)
-W.run(20)
-check(P.warmState(), "still done")
-W.fire("AUCTION_HOUSE_CLOSED")
-W.run(400)
-W.fire("AUCTION_HOUSE_SHOW")
-check(not P.warmState(), "away from the auction house for over 5 minutes: it starts again, though readings are 5 minutes apart")
-W.run(40)
-check(not P.warmState(), "past the 30 s warm-up with one reading: not done (two readings at least)")
-W.run(300)
-check(P.warmState(), "done at the second reading")
-Core.set("matsEvery", 15)
 
 print("== all of it by the rules")
 local allHardware = true

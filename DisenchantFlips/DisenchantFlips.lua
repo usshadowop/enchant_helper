@@ -22,6 +22,9 @@
 	0.6.0 (the owner's asks): a warning before buying an item TradeSkillMaster has no disenchant value for (or one far
 	under ours); greens that cannot be disenchanted left out (Data.NO_DE_ITEMS); the Ignore list and its menu
 	(Ignore.lua); a setting for how often the materials are read (matsEvery).
+	0.7.0 (the owner's asks): a right-click menu on the deals and on the Ignore list (Menu.lua), a Remove button and an
+	"ignored only" view in the Ignore list, the value math in the window's tooltips (Value.breakdown), and average
+	scans: the materials read for `average` seconds, a new scan every `matsEvery` (Prices.lua).
 
 	The owner's rules, for every version: this is Forever, not Classic; never the whisper sound; live auction house data
 	beats TradeSkillMaster's, which only fills a gap.
@@ -40,7 +43,7 @@ DF.Core = Core
 DF.DEFAULTS = {
 	margin = 20,      -- % under the disenchant value (after the cut) an item is worth buying at (the owner's choice)
 	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea)
-	average = 60,     -- seconds: a material's live price is the average of its readings this recent (the owner's choice, 0.2.0)
+	average = 60,     -- seconds: how long an average scan lasts; the live price is the average of its readings (0.2.0, 0.7.0)
 	guard = 20,       -- bait guard: a material reading more than this % under the median of those readings is left out
 	cutFaction = 5,   -- your faction's auction house takes this % of a sale
 	cutNeutral = 15,  -- the neutral one (Booty Bay, Gadgetzan, Everlook) takes this %
@@ -55,7 +58,7 @@ DF.DEFAULTS = {
 	buyTSM = false,   -- buy deals whose worth leans on TradeSkillMaster too (off: the owner's rule, live data beats TSM's)
 	warnNoTSM = true, -- ask before buying an item TradeSkillMaster has no disenchant value for (the owner's ask, 0.6.0)
 	warnOverTSM = 200, -- %: ask before buying an item whose disenchant value here is this far over TSM's (0: never; 0.6.0)
-	matsEvery = 15,   -- seconds between readings of the materials' prices while the auction house is open (the owner's ask, 0.6.0)
+	matsEvery = 15,   -- seconds from the start of one average scan of the materials to the next (0.6.0; scans since 0.7.0)
 	ignore = {},      -- the Ignore list (Ignore.lua, 0.6.0): [itemID] = { name, link, t }
 	bought = {},      -- what was bought (Buy.lua): { t, itemID, link, paid, worth, best, house, ... }, the last 1000
 	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)
@@ -179,10 +182,10 @@ Core.SETTINGS = {
 		tip = "Before buying an item TradeSkillMaster has no disenchant value for at all, ask first: some greens cannot be disenchanted. The question offers Buy anyway, Don't buy, and Ignore item. Needs TradeSkillMaster; without it nothing is asked." },
 	{ key = "warnOverTSM", section = "Buying", name = "Warn: over TSM's value by", unit = "%", zero = "never", min = 0, max = 1000, step = 25,
 		tip = "Before buying an item whose disenchant value here (before the cut) is more than this far over TradeSkillMaster's own disenchant value, ask first: a gap that wide often means a wrong price or a wrong table row. 200% (three times TSM's) to start with; 0: never ask." },
-	{ key = "matsEvery", section = "Material prices", name = "Read materials every", unit = "s", min = 15, max = 900, step = 15,
-		tip = "How often the dusts, essences and shards are read while the auction house is open: one request for all of them. Longer leaves more requests for the deal scan and puts less load on the auction house; prices then move later. 15 seconds to start with." },
-	{ key = "average", section = "Material prices", name = "Price average", unit = "s", min = 15, max = 600, step = 15,
-		tip = "A material's live price is the average of its readings this recent (one per reading, see Read materials every). It never reaches back less than one reading: with readings every 5 minutes the newest always counts. When there are none that recent, the last price read counts, with its age. 1 minute to start with." },
+	{ key = "matsEvery", section = "Material prices", name = "New average scan every", unit = "s", min = 15, max = 900, step = 15,
+		tip = "How often a new average scan of the dusts, essences and shards starts, start to start (see Average scan length). The first starts when the auction house opens. Up to the scan's length and 15 s, the scans run into each other: a reading every 15 s and a running average. Longer, and the materials are not read between scans, which leaves those requests to the deal scan; the price then holds until the next scan ends. 15 seconds to start with (always scanning)." },
+	{ key = "average", section = "Material prices", name = "Average scan length", unit = "s", min = 15, max = 600, step = 15,
+		tip = "How long one average scan reads the materials, a reading every 15 s. A material's live price is the average of those readings (one cheap listing left out by the bait guard). With scans running into each other, it is the average of the readings this recent. When none counts, the last price read counts, with its age. 1 minute to start with." },
 	{ key = "guard", section = "Material prices", name = "Bait guard", unit = "%", min = 0, max = 90, step = 5,
 		tip = "A reading more than this far under the middle of the others is left out of the average, so one cheap listing cannot pull a price down. 20% to start with." },
 	{ key = "cutFaction", section = "Auction house cut", name = "Your faction's auction house", unit = "%", min = 0, max = 50, step = 1,
@@ -307,8 +310,8 @@ Core.command("average", function(rest)
 	local ok, why = false, nil
 	if n then ok, why = Core.set("average", n) end
 	if why then Print(why) end
-	Print("Price average: a material's live price is the average of its readings of the last %s%s.", Core.duration(Core.db().average), ok and "" or " (/df average <seconds> or <m:ss> changes it)")
-end, "/df average <seconds>: how far back a material's live price reaches (60 to start with)")
+	Print("Average scan length: %s. Live price: %s%s.", Core.duration(Core.db().average), DF.Prices.liveText(), ok and "" or " (/df average <seconds> or <m:ss> changes it)")
+end, "/df average <seconds>: how long an average scan of the materials lasts (60 to start with)")
 
 Core.command("matscan", function(rest)
 	local n = Seconds(rest)
@@ -319,8 +322,8 @@ Core.command("matscan", function(rest)
 	local ok, why = false, nil
 	if n then ok, why = Core.set("matsEvery", n) end
 	if why then Print(why) end
-	Print("Materials are read every %s while the auction house is open%s.", Core.duration(Core.db().matsEvery), ok and "" or " (/df matscan <seconds>, <m:ss> or <minutes>m changes it: 15 s to 15 min)")
-end, "/df matscan <seconds>: how often the materials' prices are read at the auction house (15 to start with; 5m for every 5 minutes)")
+	Print("A new average scan every %s. Live price: %s%s.", Core.duration(Core.db().matsEvery), DF.Prices.liveText(), ok and "" or " (/df matscan <seconds>, <m:ss> or <minutes>m changes it: 15 s to 15 min)")
+end, "/df matscan <seconds>: how often a new average scan of the materials starts (15 to start with: always scanning; 5m for every 5 minutes)")
 
 Core.command("tooltip", function(rest)
 	local w = (rest or ""):lower():match("^%s*(%S*)")
