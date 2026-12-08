@@ -80,6 +80,24 @@ D.QUALITY = { [2] = "green", [3] = "blue", [4] = "purple" }
 -- slots that are armor but are never disenchanted [unverified]: shirts and tabards
 D.NO_DE_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true }
 
+-- Green (and better) weapons and armor that cannot be disenchanted (0.6.0): left out of everything (no value, no
+-- tooltip line, never a deal). The client has no call that says whether an item can be disenchanted, so this is a
+-- list. Where it comes from:
+-- * The wands an Enchanter makes. warcraft.wiki.gg's Disenchanting page lists "Wands crafted by an Enchanter" among
+--   what cannot be disenchanted, and its talk page gives the reason (craft, disenchant, craft again would level the
+--   skill for free). That page is general and not about Forever: not checked in the game. The item IDs are from
+--   warcraft.wiki.gg's item pages (11288, 11289, 11290; 11287 from an item database's page for it).
+-- Not in the list, though the same page names them: reputation-vendor gear, archaeology gear (not in this game) and
+-- tabards (D.NO_DE_SLOTS). Reputation gear has no one list for Forever; an item the game refuses to disenchant can be
+-- put on the Ignore list (Ignore.lua), and TradeSkillMaster having no disenchant value for an item is warned about
+-- before it is bought (Buy.lua).
+D.NO_DE_ITEMS = {
+	[11287] = "Lesser Magic Wand",
+	[11288] = "Greater Magic Wand",
+	[11289] = "Lesser Mystic Wand",
+	[11290] = "Greater Mystic Wand",
+}
+
 -- the row for an item: by required level, or by item level when it has none. Returns the row, its number, and "req"
 -- or "ilvl" (which decided it).
 function D.rowFor(minLevel, itemLevel)

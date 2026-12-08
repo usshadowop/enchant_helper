@@ -62,6 +62,8 @@ W.items[DAGGER] = { name = "Buyer's Dagger", quality = 2, classID = 2, minLevel 
 W.items[SHIELD] = { name = "Vendor's Shield", quality = 2, classID = 4, minLevel = 14, ilvl = 19, sellPrice = 600, equipLoc = "INVTYPE_SHIELD" }
 W.items[RING] = { name = "Purple Ring", quality = 4, classID = 4, minLevel = 15, ilvl = 20, sellPrice = 100, equipLoc = "INVTYPE_FINGER" }
 W.tsm.Destroy[RING] = 4000 -- (a purple has no table row: TradeSkillMaster's value, 38s after the cut)
+-- (0.6.0: TradeSkillMaster's disenchant values near ours, so these deals are bought without the question first)
+W.tsm.Destroy[GLOVES], W.tsm.Destroy[BRACERS], W.tsm.Destroy[DAGGER], W.tsm.Destroy[SHIELD] = 440, 440, 660, 440
 ah.setItems(GLOVES, { { auctionID = 9101, buyout = 100, quantity = 1 } })                                       -- 3s 22c profit
 ah.setItems(BRACERS, { { auctionID = 9102, buyout = 300, quantity = 1 }, { auctionID = 9103, buyout = 250, quantity = 1, suffix = 3, own = true } }) -- 1s 22c; your own
 ah.setItems(DAGGER, { { auctionID = 9104, buyout = 450, quantity = 1 }, { auctionID = 9105, buyout = 480, quantity = 3, pieces = true } })          -- 1s 79c; 1s 49c a piece

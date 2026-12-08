@@ -2,7 +2,7 @@
 ## Title: Disenchant Flips
 ## Notes: Disenchant values from live auction house prices; finds weapons and armor worth more disenchanted than they cost.
 ## Author: usshadowop
-## Version: 0.5.1
+## Version: 0.6.0
 ## SavedVariables: DisenchantFlipsDB, DisenchantFlipsTrace
 ## IconTexture: Interface\Icons\Trade_Engraving
 
@@ -12,6 +12,7 @@ House.lua
 Gate.lua
 Prices.lua
 Value.lua
+Ignore.lua
 Scan.lua
 Buy.lua
 Tooltip.lua

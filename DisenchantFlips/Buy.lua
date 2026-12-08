@@ -39,6 +39,13 @@
 
 	What is bought comes by mail (seen in the game with Item Sniper).
 
+	0.6.0, the owner's ask: a warning before buying an item that TradeSkillMaster has no disenchant value for at all
+	(some greens cannot be disenchanted), or whose value here is far over TSM's (Value.warning; the settings warnNoTSM
+	and warnOverTSM). The press that would buy it opens a question instead (B.ask): Buy anyway (that click buys it, a
+	click being a press too; the item is not asked about again this session), Don't buy (the item is passed over this
+	session; Escape does the same), or Ignore item (put on the Ignore list for good, Ignore.lua). Items on the Ignore
+	list are never bought.
+
 	Not checked in the game yet: all of it. The call and the events are Item Sniper's, which buys gear this way.
 	/df trace on writes down every press with the state of the game's request gate, and every answer.
 ]]
@@ -46,7 +53,7 @@
 local DF = _G.DisenchantFlips
 local Core = DF.Core
 local Print = Core.Print
-local P, G, Sc, H = DF.Prices, DF.Gate, DF.Scan, DF.House
+local P, G, Sc, H, V, I = DF.Prices, DF.Gate, DF.Scan, DF.House, DF.Value, DF.Ignore
 
 local B = {}
 DF.Buy = B
@@ -64,6 +71,9 @@ local S = {
 	pending = nil,   -- the purchase on its way: { id, at, price, how, deal }
 	late = {},       -- auction number -> a purchase given up on (its completion may still come)
 	refused = {},    -- auction number -> { untilAt, why }: not bid on again before then
+	warn = nil,      -- the question open before a purchase (0.6.0): { auctionID, itemID, text }
+	okItems = {},    -- item ID -> true: "Buy anyway" this session, not asked about again
+	noItems = {},    -- item ID -> true: "Don't buy" this session
 	spent = 0, count = 0, profit = 0, -- this session (since login or /reload)
 	presses = 0, idle = 0, saidAt = -100,
 }
@@ -115,6 +125,8 @@ function B.why(d)
 	if not P.warmState() then return "the warm-up is not done (" .. P.warmText() .. ")" end
 	if d.house ~= H.current() then return "it was found at the other auction house" end
 	if d.stale then return "it has not been seen for too long" end
+	if I.has(d.itemID) then return "it is on your Ignore list (/df ignore)" end
+	if S.noItems[d.itemID] then return "you chose not to buy it after its warning (this session; /df ignore to leave it out for good)" end
 	if d.over then return "it is no longer under its buy price" end
 	if d.best ~= "vendor" then
 		if (d.source == "tsm" or d.kind == "tsm") and not Core.get("buyTSM") then
@@ -206,11 +218,91 @@ local function Send(d, how)
 	return true
 end
 
+-- the warning before a purchase (0.6.0) ---------------------------------------------------
+-- what the question says about a deal, or nil when it is bought without one
+function B.warning(d)
+	if not d or S.okItems[d.itemID] then return nil end
+	return V.warning(d)
+end
+
+local warnFrame -- (made below, with the window's other frames' look)
+
+-- open the question for a deal instead of buying it
+function B.ask(d, text)
+	S.warn = { auctionID = d.auctionID, itemID = d.itemID, link = d.link, name = d.name, buyout = d.buyout, profit = d.profit, text = text }
+	if G.tracing then G.trace("ASK before auction %s, %s: %s", G.tv(d.auctionID), tostring(d.name), text) end
+	if warnFrame then warnFrame.show(S.warn) end
+	if DF.Window then DF.Window.refresh() end
+end
+
+local function CloseQuestion()
+	S.warn = nil
+	if warnFrame then warnFrame:Hide() end
+	if DF.Window then DF.Window.refresh() end
+end
+
+-- put the question away unanswered (the auction house shut, the interface hidden): the item is asked about again
+function B.dismiss()
+	if not S.warn then return end
+	CloseQuestion()
+end
+
+-- seconds the "Buy anyway" button waits after the question opens: a second click of a quick double click on the Buy
+-- button or a row (the question can open under the pointer) does not buy before the warning was read
+B.ASK_DELAY = 0.75
+
+-- the answers. "Buy anyway" runs inside the click on its button, a press: it may buy.
+function B.answer(choice)
+	local w = S.warn
+	if not w then return false end
+	CloseQuestion()
+	local name = w.link or w.name or ("item " .. tostring(w.itemID))
+	if choice == "ignore" then
+		I.add(w.itemID, w.link, w.name)
+		Print("Ignoring %s: never a deal, never bought. Untick it in the Ignore list (/df ignore) to bring it back.", name)
+		return false
+	elseif choice ~= "buy" then
+		S.noItems[w.itemID] = true
+		Print("Not buying %s this session.", name)
+		return false
+	end
+	S.presses = S.presses + 1
+	Expire()
+	if S.pending then Print("Not bought: a purchase is on its way.") return false end
+	local d = Sc.deal(w.auctionID)
+	if not d then Print("Not bought: %s is no longer on the list.", name) return false end
+	Sc.refresh(d)
+	local why = B.why(d)
+	if why then Print("Not bought: %s.", why) return false end
+	-- (not asked about again this session once the answer has bought one; a refused answer leaves it asked about)
+	local sent = Send(d, "warning")
+	if sent then S.okItems[w.itemID] = true end
+	return sent
+end
+
 -- a press of the key, the Buy button or a wheel tick: the best deal that may be bought. True when a buyout was sent.
 function B.press(how)
 	how = how or "key"
 	S.presses = S.presses + 1
 	Expire()
+	if S.warn then
+		-- (a question is open: the press waits for its answer)
+		S.idle = S.idle + 1
+		local now = GetTime()
+		if now - S.saidAt >= B.SAY then
+			S.saidAt = now
+			Print("Answer the question about %s first.", S.warn.link or S.warn.name or "the last deal")
+		end
+		if warnFrame then
+			if not warnFrame:IsShown() then warnFrame.show(S.warn) end
+			if not warnFrame:IsVisible() then
+				-- (the interface is hidden, Alt-Z: the question cannot be seen or answered; put it away)
+				Print("Nothing bought: the question about %s cannot be seen with the interface hidden.", S.warn.link or S.warn.name or "the last deal")
+				B.dismiss()
+			end
+		end
+		return false
+	end
 	if S.pending or (S.droppedAt and GetTime() - S.droppedAt < 0.3) then
 		-- (one purchase at a time; and not the same press again when the game dropped its buyout on the spot: a wheel
 		--  tick clicks twice)
@@ -228,6 +320,8 @@ function B.press(how)
 		end
 		return false
 	end
+	local warning = B.warning(d)
+	if warning then B.ask(d, warning) return false end
 	return Send(d, how)
 end
 
@@ -236,11 +330,14 @@ function B.buy(d, how)
 	S.presses = S.presses + 1
 	Expire()
 	if S.pending then return false, "a purchase is on its way" end
+	if S.warn then return false, "answer the question about " .. (S.warn.link or S.warn.name or "the last deal") .. " first" end
 	d = d and Sc.deal(d.auctionID) -- (as the scanner holds it now: a row of the window may show a reading a second old)
 	if not d then return false, "that auction is no longer on the list" end
 	Sc.refresh(d)
 	local why = B.why(d)
 	if why then return false, why end
+	local warning = B.warning(d)
+	if warning then B.ask(d, warning) return true end -- (true: the row's click was taken; the question says the rest)
 	return Send(d, how or "row")
 end
 
@@ -338,6 +435,8 @@ G.onClose(function()
 		-- (the auction house was shut on a purchase: its completion may still come)
 		S.late[S.pending.id], S.pending = S.pending, nil
 	end
+	-- (a question open when the auction house shuts is put away unanswered: nothing remembered about the item)
+	if S.warn then B.dismiss() end
 end)
 
 -- the key and the wheel ---------------------------------------------------------------------
@@ -395,6 +494,7 @@ Core.onSet(function(key) if key == "wheel" or key == "buy" then B.applyWheel() e
 -- for the window ------------------------------------------------------------------------------
 function B.buttonText()
 	if S.pending then return "Buying..." end
+	if S.warn then return "Answer the question" end
 	local d = B.next()
 	if d then return "Buy: " .. Core.money(d.buyout) end
 	return "Nothing to buy"
@@ -407,8 +507,12 @@ end
 -- what the next press does, or why it does nothing
 function B.nextText()
 	if S.pending then return "Buying " .. PlainName(S.pending.deal) .. "..." end
+	if S.warn then return "Waiting for your answer about " .. PlainName(S.warn) .. "." end
 	local d, why = B.next()
-	if d then return ("The next press buys %s for %s: %s profit."):format(PlainName(d), Core.money(d.buyout), Core.money(d.profit)) end
+	if d then
+		local ask = B.warning(d) and " It asks first: TradeSkillMaster's value says to check it." or ""
+		return ("The next press buys %s for %s: %s profit.%s"):format(PlainName(d), Core.money(d.buyout), Core.money(d.profit), ask)
+	end
 	return "Nothing to buy: " .. why .. "."
 end
 
@@ -417,6 +521,85 @@ function B.sessionText()
 	local cap = B.capSession()
 	return ("Key: %s. Wheel: %s.\nBought %d for %s%s this session."):format(B.keyText() or "none (/df key F8)", Core.get("wheel") and "on" or "off",
 		S.count, Core.money(S.spent), cap and (" of " .. Core.money(cap)) or "")
+end
+
+-- the question's frame ---------------------------------------------------------------------------
+-- Its own small frame, not the game's StaticPopup (an addon's use of the shared popups can spread taint to the
+-- game's own dialogs). Three buttons; Escape or the X is "Don't buy".
+do
+	local W, PAD = 360, 14
+	local f = CreateFrame("Frame", "DisenchantFlipsWarnFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	f:SetSize(W, 150)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetClampedToScreen(true)
+	f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+	f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+	f:Hide()
+	if f.SetBackdrop then
+		f:SetBackdrop({
+			bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
+			tile = true, tileSize = 16, edgeSize = 20,
+			insets = { left = 5, right = 5, top = 5, bottom = 5 },
+		})
+		f:SetBackdropColor(0, 0, 0, 0.95)
+	end
+	if UISpecialFrames then table.insert(UISpecialFrames, "DisenchantFlipsWarnFrame") end
+	local head = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	head:SetPoint("TOPLEFT", PAD, -14)
+	head:SetWidth(W - 2 * PAD)
+	head:SetJustifyH("LEFT")
+	f.head = head
+	local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	body:SetPoint("TOPLEFT", PAD, -36)
+	body:SetWidth(W - 2 * PAD)
+	body:SetJustifyH("LEFT")
+	body:SetJustifyV("TOP")
+	f.body = body
+	local BW = math.floor((W - 2 * PAD - 2 * 6) / 3)
+	local function Btn(key, text, i, tip, choice)
+		local b = CreateFrame("Button", "DisenchantFlipsWarn" .. key, f, "UIPanelButtonTemplate")
+		b:SetSize(BW, 24)
+		b:SetPoint("BOTTOMLEFT", PAD + (i - 1) * (BW + 6), 14)
+		b:SetText(text)
+		b:SetScript("OnClick", function()
+			-- (a click is a press: "Buy anyway" may buy, but not in the first moment after the question opened)
+			if choice == "buy" and GetTime() - (f.shownAt or 0) < B.ASK_DELAY then return end
+			B.answer(choice)
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(text, 1, 1, 1)
+			GameTooltip:AddLine(tip, 0.9, 0.9, 0.9, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		f[key] = b
+	end
+	Btn("Buy", "Buy anyway", 1, "Buy it now. This item is not asked about again until you log out or reload.", "buy")
+	Btn("No", "Don't buy", 2, "Pass it over: this item is not bought this session. The next press goes to the next deal.", "no")
+	Btn("Ignore", "Ignore item", 3, "Put it on the Ignore list: never a deal, never bought, until you untick it (/df ignore).", "ignore")
+	-- (Escape, or hidden any other way while the question is open: "Don't buy")
+	f:SetScript("OnHide", function() if S.warn then B.answer("no") end end)
+	-- (Buy anyway is greyed out for the first moment; see B.ASK_DELAY)
+	f:SetScript("OnUpdate", function(self)
+		if self.Buy and not self.Buy:IsEnabled() and GetTime() - (self.shownAt or 0) >= B.ASK_DELAY then self.Buy:Enable() end
+	end)
+	function f.show(w)
+		f.shownAt = GetTime()
+		if f.Buy then f.Buy:Disable() end
+		head:SetText(("Buy %s for %s?"):format(w.link or w.name or ("item " .. tostring(w.itemID)), Core.money(w.buyout)))
+		body:SetText(w.text .. (w.profit and ("\n\nProfit by this addon's value: %s."):format(Core.money(w.profit)) or ""))
+		f:Show()
+		if f.Raise then f:Raise() end
+	end
+	warnFrame = f
+	B.warnFrame = f
 end
 
 -- the commands ----------------------------------------------------------------------------------

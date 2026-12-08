@@ -56,6 +56,58 @@ end
 -- can it be disenchanted at all?
 function V.disenchantable(info)
 	return info and info.kind ~= nil and D.QUALITY[info.quality] ~= nil and not D.NO_DE_SLOTS[info.equipLoc or ""]
+		and not D.NO_DE_ITEMS[info.itemID]
+end
+
+-- TradeSkillMaster's own disenchant value for an item (its `Destroy` price): copper, or nil when it has none. The
+-- second value says whether TradeSkillMaster is there at all (with it missing every item would have none).
+function V.tsmDestroy(itemID)
+	local tsm = _G.TSM_API and _G.TSM_API.GetCustomPriceValue
+	if not tsm or not itemID then return nil, false end
+	local ok, d = pcall(tsm, "Destroy", "i:" .. itemID)
+	if ok and type(d) == "number" and not Core.IsSecret(d) and d > 0 then return d, true end
+	return nil, true
+end
+
+-- does TradeSkillMaster have prices for this game at all? (installed but with no data for Forever, it has no
+-- disenchant value for any item, and "none" would say nothing.) Yes when it has a market value for any material.
+-- Asked again at most once a minute.
+local tsmData = { at = -100, yes = false }
+function V.tsmHasData()
+	local tsm = _G.TSM_API and _G.TSM_API.GetCustomPriceValue
+	if not tsm then return false end
+	local t = GetTime()
+	if t - tsmData.at < 60 then return tsmData.yes end
+	tsmData.at, tsmData.yes = t, false
+	for _, id in ipairs(D.MAT_ORDER) do
+		local ok, v = pcall(tsm, "DBMarket", "i:" .. id)
+		if ok and type(v) == "number" and not Core.IsSecret(v) and v > 0 then tsmData.yes = true break end
+	end
+	return tsmData.yes
+end
+function V.forgetTSMData() tsmData.at = -100 end
+
+-- Before a purchase (0.6.0, the owner's ask): what is worth a second look about a deal's item, in a sentence; nil when
+-- nothing is. TradeSkillMaster having no disenchant value at all (it may not be disenchantable: some greens are not),
+-- or its value far under ours (the settings warnNoTSM and warnOverTSM). A deal the vendor pays more for is certain:
+-- never warned about. With TradeSkillMaster not loaded, or with no prices for this game, there is nothing to compare
+-- with: no warning.
+function V.warning(d)
+	if not d or d.best == "vendor" or d.source == "tsm" then return nil end
+	local tsm, loaded = V.tsmDestroy(d.itemID)
+	if not loaded then return nil end
+	local db = Core.db()
+	if not tsm then
+		if db.warnNoTSM == false or not V.tsmHasData() then return nil end
+		return "TradeSkillMaster has no disenchant value for it at all. Some greens cannot be disenchanted: check that this one can."
+	end
+	local over = tonumber(db.warnOverTSM) or 0
+	local gross = d.gross or (d.worth and d.cut and d.worth / (1 - d.cut / 100)) -- (TSM's figure has no cut: compare before it)
+	if over > 0 and gross and gross > tsm * (1 + over / 100) then
+		return ("Its disenchant value here, %s before the cut, is %d%% over TradeSkillMaster's %s."):format(Core.money(gross),
+			math.floor((gross / tsm - 1) * 100 + 0.5), Core.money(tsm))
+	end
+	return nil
 end
 
 local function Finish(v, house)

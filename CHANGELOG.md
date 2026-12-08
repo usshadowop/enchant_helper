@@ -3,9 +3,48 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.5.1
+## 0.6.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Your four asks: a warning before buying an item TradeSkillMaster has no disenchant value for, the greens that cannot
+be disenchanted left out, an Ignore list, and how often the materials are read.** Saved settings gain four keys
+(`warnNoTSM`, `warnOverTSM`, `matsEvery`, `ignore`); older ones still load, with these filled in.
+
+- **A question before a risky purchase.** When the next press (key, Buy button, wheel or a row's click) would buy an
+  item TradeSkillMaster has no disenchant value for at all, it buys nothing and asks instead: "Buy anyway" (that click
+  buys it; the item is not asked about again until you log out or /reload), "Don't buy" (passed over until then;
+  Escape does the same), or "Ignore item" (onto the Ignore list for good). "Buy anyway" is greyed out for the first
+  moment, so the second click of a quick double click cannot buy before you read it. Deals it would ask about are
+  marked **(check)** on the Deals list. Off: Options > Buying > "Warn: no TSM disenchant value". It needs TSM; without
+  TSM, or with TSM holding no prices for Forever, nothing is asked.
+- **My addition, not your ask: a second warning when our value is far over TSM's.** Your screenshot showed
+  Firestarter worth 45s here and 11s at TSM. Above 200% over TSM's value (three times it, before the cut) the same
+  question opens. Set it under Options > Buying > "Warn: over TSM's value by"; 0 turns it off. Tell me if you want a
+  different default.
+- **Greens that cannot be disenchanted, left out.** The four wands an enchanter makes (Lesser and Greater Magic Wand,
+  Lesser and Greater Mystic Wand) are never valued, listed or bought; they filled your screenshot's Deals list. That
+  is the only list I found (warcraft.wiki.gg's Disenchanting page); it is general, not checked on Forever. Anything
+  else the game refuses to disenchant: put it on the Ignore list.
+- **The Ignore list.** The window's "Ignore list" button or `/df ignore` opens a menu of every deal now (the most profit
+  first) and everything already ignored, a tick beside each; ticked items are never deals and never bought. "No TSM
+  value" in orange marks items TSM has no disenchant value for. Drop an item on its slot to add it. A right-click on a
+  row of the Deals list ignores that item too. `/df ignore <item>` adds or removes one, `/df ignore list` prints them.
+  Kept between sessions.
+- **How often the materials are read.** Options > Material prices > "Read materials every" (15 seconds to 15 minutes),
+  the window's "Materials every ..." button (a click: 15 s, 30 s, 1, 2, 5, 10 minutes; right-click goes back), or
+  `/df matscan 5m` (also `/df matscan 90` or `2:30`). With readings far apart, the live price always counts the newest
+  reading, the warm-up is not restarted between two readings, and it needs two readings before buying. Leaving the
+  auction house for more than 5 minutes still restarts the warm-up.
+
+What to watch for: the question popping up on deals you trust (TSM may not know an item: Buy anyway, or set the
+warnings off); `/df prices` and the window's status line say how often the materials are read now.
+
+Not tested in the game: all of it. Built and checked on the test client only (549 checks).
+
+## 0.5.1
+
+Build: `69b6cb5` ([zip](https://github.com/usshadowop/enchant_helper/archive/69b6cb57c29a4fdb0c26bf5277ffecb987c13e65.zip))
 
 **Fixes to buying and scanning, found by a second read of the code before you got 0.5.0.** Nothing new to learn; the
 addon behaves as 0.5.0 describes, minus these mistakes. Use this version, not 0.5.0.

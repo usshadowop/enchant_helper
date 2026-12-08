@@ -2,8 +2,9 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.5.1**, by the session that built the scanner (0.4.0), press to buy (0.5.0) and the fixes
-from a code review of both (0.5.1). Read
+Written Dec 8, 2026, at **0.6.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+0.6.0 (the owner's four asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
+which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this, then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
 
@@ -12,26 +13,64 @@ from a code review of both (0.5.1). Read
 "The goal of this tool is to automatically look through AH postings for dis-enchantable items and find good deals to
 purchase and dis-enchant and flip."
 
-At 0.5.1 the addon does the first half: it prices the materials live, looks through the auction house for weapons and
+At 0.6.0 the addon does the first half: it prices the materials live, looks through the auction house for weapons and
 armor listed under what they are worth, lists them, and buys one at each press. **It does not disenchant yet, and
-none of it has run in the game.**
+the owner has only shown the Deals list filled in the game (a screenshot, Dec 8); buying and 0.6.0 are not
+tested there.**
 
 One limit the owner has been told and accepted: the game lets no addon buy or cast by itself. `PlaceBid` needs a key
 press, click or mouse-wheel tick (quick start, section 3), and Disenchant is a spell cast from a secure button. So
 "automatic" means: the addon searches and prices everything by itself, and each purchase and each disenchant is one
 press, as in Item Sniper.
 
+## For Fable: review 0.6.0 first
+
+The owner asked for this note ("leave some info for Fable to review"). 0.6.0 was built in one sitting and checked
+only on the test client. What to review, in order of risk:
+
+1. **`Buy.lua`, the question before a purchase** (`B.warning`, `B.ask`, `B.answer`, `B.dismiss`, the frame at the end
+   of the file). It must never buy anything but the auction the question named, and only inside the click on "Buy
+   anyway" (a hardware event). `B.answer("buy")` looks the deal up again by auction number and runs `B.why` again.
+   The button is greyed out for `B.ASK_DELAY` (0.75 s) so a double click cannot buy unread. `okItems` is set only when
+   the buyout was sent. A second read by another agent found six things, all fixed before commit (warm-up with far
+   readings, the double-click, the question left open when the auction house shut, the question hidden with Alt-Z,
+   TSM with no Forever data, `matsEvery` not marking hits dirty).
+2. **`Value.warning`**: the over-TSM comparison uses our `gross` (before the cut) against TSM's `Destroy`, which has no
+   cut. The 200% default is the builder's guess from one screenshot (Firestarter: 45s 32c here against TSM's 11s 92c).
+   Why our value and TSM's differ that much on that item is open: required level against item level for the row
+   (the TSM comparison, below, would settle it), or a material price.
+3. **`Data.NO_DE_ITEMS`**: only the four enchanter wands (11287 Lesser Magic Wand, 11288 Greater Magic Wand, 11289
+   Lesser Mystic Wand, 11290 Greater Mystic Wand). Source: warcraft.wiki.gg's Disenchanting page ("Wands crafted by an
+   Enchanter cannot be disenchanted") and each wand's own page there; general, **not checked on Forever**. Wowhead
+   (which has `/forever/` pages) refused the fetch, so the IDs could not be checked against Forever's own database. No
+   other list of greens that cannot be disenchanted was found; quest rewards and reputation gear can usually be
+   disenchanted. The Ignore list and the no-TSM warning cover whatever else the game refuses.
+4. **`Prices.lua`, `matsEvery`**: `P.every()`, `P.window()` (never shorter than one reading and 30 s), `P.gap()`
+   (twice the reading time and 30 s, but the plain 5 minutes across a visit elsewhere, `S.openedAt`), and the warm-up's
+   new rule of two readings at least (`warm[house].n`).
+5. **`Ignore.lua`** and its hooks in `Scan.lua` (`readKey`, `Look`, `Sc.list`, the `I.onChange` listener).
+
+The stub (`tests/wow_stub.lua`) gained, marked (DF): `OnShow` / `OnHide` run on Show / Hide, `IsVisible`, and
+`W.escape()`. The tests for all of 0.6.0 are in `tests/ignore_tests.lua`.
+
+**What the owner should check in the game** (also in the 0.6.0 changelog): the question opens on a deal with no TSM
+value (Buy anyway buys it, Don't buy and Escape pass it over, Ignore item lists it); no Greater Magic Wands on the
+Deals list; the Ignore list's menu, its ticks, the drop slot, a right-click on a deal row; `/df matscan 5m` or the
+window's "Materials every" button, then `/df prices` (it should say every 5 min).
+
+**Open questions for the owner:** the 200% over-TSM default; whether "Buy anyway" should hold for the item until
+logout (as now) or only for that one auction; whether TSM's "no value" ever fires on items that do disenchant on
+Forever (then the warning is noise there).
+
 ## First things to do in the new session
 
-1. **`main`.** There is still no `main` branch. The repository's default branch is
-   `claude/enchanting-addon-quickstart-ppo2fk` (0.1.0 to 0.3.0); 0.4.0 to 0.5.1 are on `claude/great-cori-txm3tf`,
-   on top of it. The owner has been asked whether to make `main` (again at the end of the 0.5.1 session); check the
-   branches (`git ls-remote --heads origin`) to see whether it exists now. `CLAUDE.md`'s workflow (rebase on `main`,
-   fast-forward `main` after each commit, the changelog's `main.zip` link) assumes it. Until it exists, start your
-   branch from the newest of the `claude/...` branches (the one whose `.toc` has the highest version), push only to
-   your own session branch and ask before pushing anywhere else.
+1. **`main`.** `main` was made from 0.6.0 on Dec 8 at the owner's word, on top of 0.5.1
+   (`claude/great-cori-txm3tf`, which sits on `claude/enchanting-addon-quickstart-ppo2fk`). From now on
+   `CLAUDE.md`'s workflow holds as written: rebase on `main`, fast-forward `main` after each commit. If `main` is
+   somehow missing (`git ls-remote --heads origin`), start from the branch whose `.toc` has the highest version and
+   ask before pushing anywhere but your own branch.
 2. **Set up the tests:** `pip install lupa` (the container has no `lua5.1`), then `python3 tests/run.py`. It must end
-   `ALL TESTS PASSED` (451 checks at 0.5.1).
+   `ALL TESTS PASSED` (549 checks at 0.6.0).
 3. **Ask the owner what the game did** (below) before building on top. Their trace file is the best evidence: with
    `/df trace on`, everything the addon asks and the game answers is saved in
    `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` under `DisenchantFlipsTrace` at `/reload` or logout.
@@ -45,9 +84,11 @@ press, as in Item Sniper.
 | 0.3.0 | Renamed from Enchant Helper to **Disenchant Flips**: folder `DisenchantFlips`, saved settings `DisenchantFlipsDB` (started fresh), command `/df` (`/eh` still works), a warning when the old `EnchantHelper` folder is still installed. | Not tested |
 | 0.4.0 | The scanner (`Scan.lua`), the request gate and the trace (`Gate.lua`), the Deals list in the window. | Not tested |
 | 0.5.0 | Press to buy (`Buy.lua`, `Bindings.xml`): key, Buy button, row click, wheel; limits; the saved list of purchases. | Not tested |
+| 0.6.0 | The owner's asks: a question before buying an item TSM has no disenchant value for (or one far over TSM's value), the enchanter's wands left out, the Ignore list and its menu, how often the materials are read (`matsEvery`). See "For Fable" above. | Not tested |
 | 0.5.1 | Fixes from a code review (below): a refused buyout no longer blocks the other deals; other characters' auctions are never deals; the session limit counts unanswered purchases; `/df scan off` lets go of the browse list; the half-hour rule holds with TSM buying on; the scan copes with the game's own window sharing the browse list and with a list announced empty first. | Not tested |
 
-**Nothing has run in the game yet.** Only these were confirmed there, before any code: TSM's `Destroy` value reads
+**Only the Deals list has been seen in the game** (the owner's screenshot at 0.5.1: Greater Magic Wands and Firestarter
+among the deals). Before that, only these were confirmed there, before any code: TSM's `Destroy` value reads
 through `TSM_API` (1068 for Staff of Orgrimmar), three material item IDs (10940, 10939, 10978), and that TSM's odds
 match the guides' 75 / 20 / 5 on one item (`docs/PLAN.md`, section 9). What the owner was asked to try, in this order:
 
@@ -116,7 +157,7 @@ on material prices older than half an hour not bought; the wheel off to start wi
 The plan's version table (`docs/PLAN.md`, section 7) has the outline; this is the working detail. Each is its own
 MINOR version with a changelog entry and tests.
 
-### 0.6.0: one-press disenchant, and the disenchant log
+### 0.7.0: one-press disenchant, and the disenchant log
 
 `docs/PLAN.md`, sections 4 and 5.
 
@@ -127,6 +168,7 @@ MINOR version with a changelog entry and tests.
 - Works from `DisenchantFlipsDB.bought` (0.5.0: `{ t, auctionID, itemID, link, paid, worth, best, kind, source, house,
   band, char }`): add a field when an entry is disenchanted or sold to a vendor, so it is done once. `best == "vendor"`
   entries go to a vendor, not the button.
+- Never an item on the Ignore list (0.6.0) or in `Data.NO_DE_ITEMS`.
 - Only items the addon bought for disenchanting (matched by link), never equipped gear, never an item the vendor pays
   more for. Disenchanting cannot be undone (Item Restoration is off on Forever).
 - A key binding, and a "Disenchant next (N left)" button in the window.
@@ -135,7 +177,7 @@ MINOR version with a changelog entry and tests.
   materials. Once a group has enough results (50, say), the measured chances replace the guide table
   (`Data.lua`); `/df detable` shows both. This also answers "required level or item level".
 
-### 0.7.0: the ledger
+### 0.8.0: the ledger
 
 Gold spent against the materials it gave, valued at their prices; profit per band and per day. In the window.
 
@@ -208,4 +250,6 @@ disenchant" for items worth more resold than disenchanted (`docs/PLAN.md`, secti
 - The GitHub repository is still `usshadowop/enchant_helper`; renaming it is the owner's call (GitHub forwards old
   links).
 - The disenchant table is the guides'; TSM's Forever odds agree within 1% on one item. Measured results replace it
-  (0.6.0).
+  (0.7.0).
+- 0.6.0's own choices to confirm (`docs/PLAN.md`, section 10, last entry): the 200% over-TSM warning, how long "Buy
+  anyway" and "Don't buy" hold, no warning when TSM has no Forever data.

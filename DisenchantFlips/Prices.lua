@@ -2,7 +2,8 @@
 	Disenchant Flips  -  the materials' prices, read live at the auction house (loaded after House.lua; see the .toc)
 
 	The owner's rule: live auction house data beats TradeSkillMaster's, which is always older. So while the auction house
-	is open, every material is read every 15 seconds: one C_AuctionHouse.SearchForItemKeys for all 24 (up to 100 keys
+	is open, every material is read every 15 seconds (the setting `matsEvery`, 0.6.0: the owner can make it as long as
+	15 minutes): one C_AuctionHouse.SearchForItemKeys for all 24 (up to 100 keys
 	cost one request; quick start, section 5), answered at AUCTION_HOUSE_BROWSE_RESULTS_UPDATED with each item's lowest
 	price and how many are listed. A request goes only when the game's gate is open (IsThrottledMessageSystemReady).
 
@@ -40,8 +41,8 @@ local G = DF.Gate
 local P = {}
 DF.Prices = P
 
-P.EVERY = 15     -- seconds between readings while the auction house is open
-P.GAP = 300      -- a longer gap between readings starts the warm-up again
+P.EVERY = 15     -- seconds between readings while the auction house is open, to start with (the setting matsEvery)
+P.GAP = 300      -- a longer gap between readings starts the warm-up again (longer when the readings are further apart: P.gap)
 P.EMPTY = 1      -- an answer with no rows at all is waited on this long for its rows (they can come after the event)
 P.TIMEOUT = G.TIMEOUT -- an answer not here by then is given up on (Gate.lua)
 P.KEEP = 40      -- readings kept per material and house
@@ -54,8 +55,26 @@ P.state = S
 local function db() return Core.db() end
 local function now() return time() end
 
--- seconds: readings this recent make the live price (the setting `average`)
-function P.window() return tonumber(db().average) or 60 end
+-- seconds between readings (the setting `matsEvery`, 0.6.0)
+function P.every()
+	local n = tonumber(db() and db().matsEvery) or P.EVERY
+	return math.max(P.EVERY, n)
+end
+
+-- seconds: readings this recent make the live price (the setting `average`). Never shorter than the time between two
+-- readings and a little more (the request can wait for the scan), so the newest reading always counts as live.
+function P.window()
+	local avg = tonumber(db().average) or 60
+	local every = P.every()
+	if every > P.EVERY and avg < every + 30 then return every + 30 end
+	return avg
+end
+
+-- seconds: a gap between readings longer than this starts the warm-up again. Five minutes, or twice the time between
+-- readings and a little more when that is longer (with readings 5 minutes apart, every gap would restart it).
+function P.gap()
+	return math.max(P.GAP, 2 * P.every() + 30)
+end
 
 -- the readings of a house: { [itemID] = { { t = time(), p = copper, q = listed }, ... } }
 function P.readings(house)
@@ -81,19 +100,28 @@ local function Warm(house)
 	w[house] = w[house] or {}
 	return w[house]
 end
+-- the gap that breaks the run: P.gap() while the auction house stayed open, but the plain five minutes when the last
+-- reading came before this visit opened (time away from the auction house is not waiting for the next reading)
+local function Broken(w, t)
+	if not w.last then return true end
+	local limit = (S.openedAt and w.last < S.openedAt) and P.GAP or P.gap()
+	return t - w.last > limit
+end
 local function AnswerArrived(house)
 	local w, t = Warm(house), now()
-	if not w.last or t - w.last > P.GAP then w.since = t end
+	if not w.since or Broken(w, t) then w.since, w.n = t, 0 end
+	w.n = (w.n or 0) + 1
 	w.last = t
 end
 
--- done?, seconds so far, seconds needed
+-- done?, seconds so far, seconds needed. Done takes the time and two readings at least (with readings far apart, one
+-- reading would otherwise be the whole warm-up, and the bait guard needs others to compare with).
 function P.warmState(house)
 	house = house or DF.House.current()
 	local w, t, need = Warm(house), now(), db().warmup or 180
-	if not w.since or not w.last or t - w.last > P.GAP then return need <= 0, 0, need end
+	if not w.since or Broken(w, t) then return need <= 0, 0, need end
 	local done = t - w.since
-	return done >= need, done, need
+	return done >= need and (need <= 0 or (w.n or 2) >= 2), done, need
 end
 
 local function Median(values)
@@ -149,7 +177,8 @@ end
 local function Send()
 	local house = DF.House.current()
 	G.take("materials", { house = house, onTimeout = function() S.timeouts = (S.timeouts or 0) + 1 end })
-	S.nextAt = GetTime() + P.EVERY
+	S.sentAt = GetTime()
+	S.nextAt = S.sentAt + P.every()
 	S.sent = (S.sent or 0) + 1
 	if G.tracing then G.trace("SEND materials: SearchForItemKeys, %d keys (%s)", #D.MAT_ORDER, house) end
 	C_AuctionHouse.SearchForItemKeys(Keys(), SORTS)
@@ -212,7 +241,12 @@ function P.onResults()
 end
 
 G.add(P.update)
-G.onOpen(function() S.open, S.nextAt = true, 0 end)
+-- the time between readings changed: the next one is due that long after the last one sent (sooner when shortened)
+Core.onSet(function(key)
+	if key ~= "matsEvery" or not S.sentAt then return end
+	S.nextAt = S.sentAt + P.every()
+end)
+G.onOpen(function() S.open, S.nextAt, S.openedAt = true, 0, now() end)
 G.onClose(function() S.open = false end)
 Core.on("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() P.onResults() end)
 
@@ -251,7 +285,7 @@ end
 -- /df prices
 Core.command("prices", function()
 	Print("Material prices at the %s (%s; live: the average of the last %s):", DF.House.name(),
-		S.open and "the auction house is open, reading every 15 s" or "read when the auction house is open", Core.duration(P.window()))
+		S.open and ("the auction house is open, reading every " .. Core.duration(P.every())) or "read when the auction house is open", Core.duration(P.window()))
 	for _, id in ipairs(D.MAT_ORDER) do
 		local p, kind, age, n = P.price(id)
 		Print("  %s: %s%s", D.MATS[id], p and Core.money(p) or "no price", p and (" (" .. P.kindText(kind, age, n) .. ")") or "")

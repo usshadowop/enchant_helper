@@ -435,10 +435,29 @@ function Frame:UnregisterEvent(e) self._events[e] = nil end
 W.raised = 0
 function Frame:SetToplevel(b) self._toplevel = b and true or false end
 function Frame:Raise() W.raised = W.raised + 1; self._raisedAt = W.raised end
-function Frame:Show() self._shown = true end
-function Frame:Hide() self._shown = false end
-function Frame:SetShown(b) self._shown = b end
+-- (DF) showing or hiding a frame runs its OnShow / OnHide, as the game does (Escape hides a frame listed in
+-- UISpecialFrames: its OnHide runs)
+function Frame:Show()
+	if self._shown then return end
+	self._shown = true
+	if self._scripts and self._scripts.OnShow then self._scripts.OnShow(self) end
+end
+function Frame:Hide()
+	if not self._shown then return end
+	self._shown = false
+	if self._scripts and self._scripts.OnHide then self._scripts.OnHide(self) end
+end
+function Frame:SetShown(b) if b then self:Show() else self:Hide() end end
 function Frame:IsShown() return self._shown end
+-- (DF) shown, and every parent shown too (UIParent hidden with Alt-Z: nothing on it is visible)
+function Frame:IsVisible()
+	local f = self
+	while f do
+		if not f._shown then return false end
+		f = f._parent
+	end
+	return true
+end
 function Frame:CreateTexture() local r = NewRegion(self); self._regions = self._regions or {}; self._regions[#self._regions + 1] = r; return r end
 function Frame:CreateFontString(name) local r = NewRegion(self); self._regions = self._regions or {}; self._regions[#self._regions + 1] = r; if name then _G[name] = r end; return r end -- (named, as in the game: a global)
 -- a frame's child frames, in the order they were made, and its own textures and font strings
@@ -517,6 +536,15 @@ function W.press(fn) -- simulate a hardware event
 	W.hw = false
 end
 function W.slash(msg) SlashCmdList.DISENCHANTFLIPS(msg) end
+-- (DF) the Escape key: the game hides the shown frames named in UISpecialFrames (their OnHide runs)
+function W.escape()
+	local n = 0
+	for _, name in ipairs(UISpecialFrames) do
+		local f = _G[name]
+		if f and f:IsShown() then f:Hide(); n = n + 1 end
+	end
+	return n
+end
 -- (DF) a mouse click on a button: its OnClick, inside a hardware event ("LeftButton" unless named)
 function W.click(btn, mouse)
 	assert(btn and btn._scripts.OnClick, "a button with an OnClick")

@@ -23,12 +23,17 @@
 	* Buying (0.5.0): the Buy button buys the best deal, as the bound key does; a click on a row buys that row. Beside
 	  it: what the next press buys (or why it buys nothing), the key, the wheel, and what the session spent.
 
+	* 0.6.0: the Ignore list button (the menu of items to leave out, Ignore.lua), the button for how often the
+	  materials are read (a click goes to the next of 15 s, 30 s, 1, 2, 5 and 10 minutes; a right-click back), a
+	  right-click on a deal's row puts its item on the Ignore list, and a deal the press would ask about first
+	  (Buy.lua: no TradeSkillMaster disenchant value, or far over it) is marked "(check)".
+
 	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
 ]]
 
 local DF = _G.DisenchantFlips
 local Core = DF.Core
-local P, V, H, Sc, Buy = DF.Prices, DF.Value, DF.House, DF.Scan, DF.Buy
+local P, V, H, Sc, Buy, Ig = DF.Prices, DF.Value, DF.House, DF.Scan, DF.Buy, DF.Ignore
 
 local Win = {}
 DF.Window = Win
@@ -38,7 +43,7 @@ local BTN_W, BTN_H = 175, 22
 local DEAL_ROWS, DEAL_H = 8, 16
 
 local frame = CreateFrame("Frame", "DisenchantFlipsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-frame:SetSize(WIDTH, 330 + 60 + DEAL_ROWS * DEAL_H + 66)
+frame:SetSize(WIDTH, 358 + 60 + DEAL_ROWS * DEAL_H + 66)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
 frame:SetMovable(true)
@@ -120,7 +125,7 @@ function Win.statusText()
 		("%s. Margin %s%%."):format(H.text(), tostring(db.margin)),
 		("Materials: %d live, %d older, %d from TSM, %d with no price."):format(live, last, tsm, none),
 		("Live price: the average of the last %s. Warm-up: %s."):format(Core.duration(P.window()), P.warmText()),
-		P.state.open and "|cff40ff40The auction house is open: prices are read every 15 s.|r"
+		P.state.open and ("|cff40ff40The auction house is open: prices are read every " .. Core.duration(P.every()) .. ".|r")
 			or "|cff999999Prices are read while the auction house is open.|r",
 	}, "\n")
 end
@@ -232,9 +237,25 @@ Button("tooltip", "Tooltip lines", PAD, -290, nil, "The disenchant value and the
 	function() Core.set("tooltip", not Core.get("tooltip")) end)
 Button("minimap", "Minimap button", COL2, -290, nil, "The Disenchant Flips button on the edge of the minimap (/df minimap on|off).",
 	function() Core.set("minimap", not Core.get("minimap")) end)
+Button("ignore", "Ignore list", PAD, -318, nil, "Opens the Ignore list: tick items to leave them out of the deals, so they are never bought (/df ignore). A right-click on a deal's row ignores that item too.",
+	function() Ig.toggleMenu() end)
+-- how often the materials are read: a click goes to the next of these, a right-click back (any value: the options)
+Win.MATS_STEPS = { 15, 30, 60, 120, 300, 600 }
+function Win.nextMatsEvery(now, back)
+	local steps = Win.MATS_STEPS
+	if back then
+		for i = #steps, 1, -1 do if steps[i] < now then return steps[i] end end
+		return steps[#steps]
+	end
+	for _, v in ipairs(steps) do if v > now then return v end end
+	return steps[1]
+end
+local matsButton = Button("matsEvery", "Materials every 15 s", COL2, -318, nil, "How often the dusts, essences and shards are read at the auction house. A click: longer (15 s, 30 s, 1, 2, 5, 10 min, then back to 15 s); a right-click: shorter. Any value up to 15 minutes in the options, or /df matscan 5m.",
+	function(_, mouse) Core.set("matsEvery", Win.nextMatsEvery(P.every(), mouse == "RightButton")) end)
+matsButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
 -- the deals ------------------------------------------------------------------------------
-local DEALS_Y = -322
+local DEALS_Y = -350
 Heading("Deals", DEALS_Y)
 local scanText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 scanText:SetPoint("TOPLEFT", PAD, DEALS_Y - 14)
@@ -279,6 +300,7 @@ function Win.dealName(d)
 	if d.best == "vendor" then tag = " |cffbbbbbb(vendor)|r"
 	elseif d.source == "tsm" or d.kind == "tsm" then tag = " |cffbbbbbb(TSM)|r"
 	elseif d.kind == "last" then tag = " |cffbbbbbb(older prices)|r" end
+	if Buy.warning(d) then tag = tag .. " |cffff9900(check)|r" end
 	return "|c" .. (QUALITY_COLOR[d.quality] or "ffffffff") .. name .. "|r" .. tag
 end
 
@@ -296,19 +318,30 @@ for i = 1, DEAL_ROWS do
 		if d.link then GameTooltip:SetHyperlink(d.link) else GameTooltip:SetText(d.name or "?", 1, 1, 1) end
 		GameTooltip:AddLine(("Buyout %s. Worth %s (%s). Profit %s."):format(Core.money(d.buyout), Core.money(d.worth),
 			d.best == "vendor" and "at a vendor" or V.sourceText(d), Core.money(d.profit)), 0.9, 0.9, 0.9, true)
+		local warning = Buy.warning(d)
+		if warning then GameTooltip:AddLine(warning .. " A press asks before buying it.", 1, 0.6, 0, true) end
 		local why = Buy.why(d)
 		if why then
 			GameTooltip:AddLine("Not bought: " .. why .. ".", 1, 0.5, 0.5, true)
 		else
 			GameTooltip:AddLine("Click to buy this one.", 0.25, 1, 0.25, true)
 		end
+		GameTooltip:AddLine("Right-click: ignore this item (never a deal).", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	-- a click is a hardware event: it may buy (Buy.lua)
-	row:SetScript("OnClick", function(self)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	-- a click is a hardware event: it may buy (Buy.lua); a right-click puts the item on the Ignore list
+	row:SetScript("OnClick", function(self, mouse)
 		local d = self.deal
 		if not d then return end
+		if mouse == "RightButton" then
+			if Ig.add(d.itemID, d.link, d.name) then
+				Core.Print("Ignoring %s: never a deal, never bought. Untick it in the Ignore list (/df ignore) to bring it back.", d.link or d.name or ("item " .. tostring(d.itemID)))
+			end
+			GameTooltip:Hide()
+			return
+		end
 		local ok, why = Buy.buy(d, "row")
 		if not ok then Core.Print("Not bought: %s.", tostring(why)) end
 	end)
@@ -405,6 +438,9 @@ function Win.refresh()
 	end
 	Win.buttons.tooltip:SetText("Tooltip lines: " .. (Core.get("tooltip") and "on" or "off"))
 	Win.buttons.minimap:SetText("Minimap button: " .. (Core.get("minimap") and "shown" or "hidden"))
+	local n = Ig.count()
+	Win.buttons.ignore:SetText(n > 0 and ("Ignore list (" .. n .. ")") or "Ignore list")
+	Win.buttons.matsEvery:SetText("Materials every " .. Core.duration(P.every()))
 end
 
 local function Place()

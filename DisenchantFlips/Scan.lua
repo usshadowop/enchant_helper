@@ -43,7 +43,7 @@
 local DF = _G.DisenchantFlips
 local Core = DF.Core
 local Print = Core.Print
-local D, P, V, G = DF.Data, DF.Prices, DF.Value, DF.Gate
+local D, P, V, G, I = DF.Data, DF.Prices, DF.Value, DF.Gate, DF.Ignore
 
 local Sc = {}
 DF.Scan = Sc
@@ -102,7 +102,7 @@ end
 function Sc.forget() values = {} end
 -- a setting that moves what an item is worth buying at: every value afresh, and every hit's auctions read again at the
 -- next pass (one that was too dear a moment ago may be a deal now)
-local MOVES_PRICES = { margin = true, average = true, guard = true, cutFaction = true, cutNeutral = true }
+local MOVES_PRICES = { margin = true, average = true, matsEvery = true, guard = true, cutFaction = true, cutNeutral = true }
 Core.onSet(function(key)
 	values = {}
 	if MOVES_PRICES[key] then
@@ -150,6 +150,12 @@ end
 function Sc.readKey(rec, why)
 	local v = Value(rec.itemID)
 	local now = GetTime()
+	if I.has(rec.itemID) then
+		-- (put on the Ignore list while its search was on its way: none of its auctions is a deal)
+		DropDeals(rec)
+		rec.searchedAt, rec.dirty, rec.found = now, nil, 0
+		return 0
+	end
 	local n = C_AuctionHouse.GetNumItemSearchResults(rec.key) or 0
 	DropDeals(rec)
 	local kept, own, cheapest = 0, 0, nil
@@ -164,6 +170,7 @@ function Sc.readKey(rec, why)
 			elseif v and b <= v.maxBuy then
 				local d = { auctionID = r.auctionID, itemID = rec.itemID, ks = rec.ks, link = r.itemLink or v.link, name = v.name, quality = v.quality,
 					buyout = b, worth = v.worth, maxBuy = v.maxBuy, profit = v.worth - b, best = v.best, source = v.source, kind = v.kind, age = v.age,
+					gross = v.gross, cut = v.cut,
 					band = rec.band, qty = IsNum(r.quantity) and r.quantity or 1, seen = now, house = v.house }
 				S.deals[d.auctionID] = d
 				rec.deals[d.auctionID] = true
@@ -189,6 +196,12 @@ local function Look(row, band, pass, tries)
 	local id = type(key) == "table" and key.itemID
 	local price, qty = row.minPrice, row.totalQuantity
 	if not id or not IsNum(price) or price <= 0 then return end
+	if I.has(id) then
+		-- (on the Ignore list: never a deal)
+		local rec = S.keys[KeyText(key)]
+		if rec and next(rec.deals) then DropDeals(rec) end
+		return
+	end
 	local v, why = Value(id)
 	if not v then
 		if why == "loading" and (tries or 0) < Sc.LOAD_TRIES then
@@ -548,6 +561,7 @@ function Sc.refresh(d)
 	local v = Value(d.itemID)
 	if v then
 		d.worth, d.maxBuy, d.profit, d.best, d.kind, d.source, d.age = v.worth, v.maxBuy, v.worth - d.buyout, v.best, v.kind, v.source, v.age
+		d.gross, d.cut = v.gross, v.cut
 		d.over = d.buyout > v.maxBuy
 	else
 		d.over = true
@@ -561,7 +575,7 @@ function Sc.list()
 	local out = {}
 	for id, d in pairs(S.deals) do
 		Sc.refresh(d)
-		if d.stale then
+		if d.stale or I.has(d.itemID) then
 			S.deals[id] = nil
 			local rec = S.keys[d.ks]
 			if rec then rec.deals[id] = nil end
@@ -595,6 +609,24 @@ function Sc.drop(auctionID, recheck)
 end
 
 function Sc.deal(auctionID) return S.deals[auctionID] end
+
+-- an item put on the Ignore list (Ignore.lua): its deals go at once, and its searches waiting in line with them
+I.onChange(function(itemID, ignored)
+	if not ignored then
+		-- (taken off the list: its rows are hits again at the next pass of their band)
+		for _, rec in pairs(S.keys) do if rec.itemID == itemID then rec.sig, rec.dirty = nil, true end end
+		return
+	end
+	for _, rec in pairs(S.keys) do
+		if rec.itemID == itemID then DropDeals(rec) end
+	end
+	for i = #S.hits, 1, -1 do
+		if S.hits[i].itemID == itemID then
+			S.hits[i].queued = nil
+			table.remove(S.hits, i)
+		end
+	end
+end)
 
 -- the state of the scan in one line (the window)
 function Sc.statusText()
