@@ -1,8 +1,9 @@
 # Notes for Claude sessions
 
-Enchant Helper is a World of Warcraft: Forever addon that finds weapons and armor on the auction house worth more
+Disenchant Flips is a World of Warcraft: Forever addon that finds weapons and armor on the auction house worth more
 disenchanted than they cost, and (in later versions) buys and disenchants them. It is the owner's second addon; the
-first, Item Sniper (`usshadowop/item_sniper`, private), is where the way of working below comes from.
+first, Item Sniper (`usshadowop/item_sniper`, private), is where the way of working below comes from. It was called
+Enchant Helper (folder `EnchantHelper`, command `/eh`) until 0.3.0; the repository is still `usshadowop/enchant_helper`.
 
 Read first:
 - `docs/PLAN.md`: the plan, the owner's decisions, and what to check in the game.
@@ -20,7 +21,7 @@ investigate a bug, plan a change, run the tests or build the zip, bring your bra
 1. `git fetch origin main`
 2. If `origin/main` is not an ancestor of `HEAD`: fast-forward (`git merge --ff-only origin/main`) when your branch has
    no commits of its own, otherwise `git rebase origin/main`.
-3. Check: `git log -1 --oneline` and the `## Version:` in `EnchantHelper/EnchantHelper.toc` match the newest `main`.
+3. Check: `git log -1 --oneline` and the `## Version:` in `DisenchantFlips/DisenchantFlips.toc` match the newest `main`.
 
 When you tell the owner what you looked at, name the version.
 
@@ -44,19 +45,19 @@ from it, ask before pushing to any branch but your own.)
 
 The owner rolls back by version number, so every change to the addon gets one.
 
-A commit that changes anything under `EnchantHelper/`:
+A commit that changes anything under `DisenchantFlips/`:
 
-1. Raises `## Version:` in `EnchantHelper/EnchantHelper.toc` (`MAJOR.MINOR.PATCH`): PATCH for a fix that adds nothing,
+1. Raises `## Version:` in `DisenchantFlips/DisenchantFlips.toc` (`MAJOR.MINOR.PATCH`): PATCH for a fix that adds nothing,
    MINOR for a new feature, option or changed behaviour, MAJOR only when saved settings stop working with older builds.
 2. Adds an entry for that version to `CHANGELOG.md`, above the previous one, written for the owner in plain words: what
    changed, what to watch for, what was not tested in game, whether saved settings changed.
-3. Starts its commit subject with the version: `v0.2.0: ...`.
+3. Starts its commit subject with the version: `v0.4.0: ...`.
 
 Each entry has a `Build:` line with the commit it was built from and the zip link for that commit; that is what the
 owner downloads to go back. Tags are not used: these sessions may not push them. A commit cannot name its own hash, so
 the newest entry's line reads `Build: newest on main` with the `archive/refs/heads/main.zip` link, and whoever adds the
 next entry first replaces the line of the entry below with the fixed one: the hash from
-`git log -1 --format=%H origin/main -- EnchantHelper/EnchantHelper.toc` and
+`git log -1 --format=%H origin/main -- DisenchantFlips/DisenchantFlips.toc` and
 `https://github.com/usshadowop/enchant_helper/archive/<hash>.zip`. The tests fail when an entry other than the newest
 has no hash.
 
@@ -66,10 +67,10 @@ entry, give yours the next number.
 A change that adds or removes a file or a saved table, or changes a main flow (prices, values, buying, disenchanting),
 updates `docs/CODE-OVERVIEW.md` in the same commit.
 
-Commits that touch only tests or documentation keep the version. `python3 tests/run.py` fails when `EnchantHelper/`
+Commits that touch only tests or documentation keep the version. `python3 tests/run.py` fails when `DisenchantFlips/`
 differs from `origin/main` without a higher version, and when the `.toc` and the newest changelog entry disagree.
 
-The zip for the owner: `git archive --format=zip -o EnchantHelper.zip HEAD EnchantHelper CHANGELOG.md`.
+The zip for the owner: `git archive --format=zip -o DisenchantFlips.zip HEAD DisenchantFlips CHANGELOG.md`.
 
 ## Owner's standing rules
 
@@ -85,11 +86,11 @@ The zip for the owner: `git archive --format=zip -o EnchantHelper.zip HEAD Encha
 - **Live auction house data beats TradeSkillMaster's.** TSM's figures are always older than a fresh reading. Prices come
   from the auction house itself (a few minutes of scanning first: the warm-up); TSM only fills a gap (a material never
   read, an item the disenchant table has no row for), and is marked as TSM's wherever it shows.
-- **Enchant Helper runs by itself**, not at the same time as Item Sniper (the owner's choice). It still asks the game's
+- **Disenchant Flips runs by itself**, not at the same time as Item Sniper (the owner's choice). It still asks the game's
   request gate before every auction house request.
 
 ## Tests
 
 `python3 tests/run.py` runs the headless suite under Lua 5.1 (needs `lua5.1` on PATH or `pip install lupa`). Run it
 before every push. `tests/wow_stub.lua` is the fake client, copied from Item Sniper; additions for this addon are marked
-"(EH)". When the game disagrees with the stub, the game wins: fix the stub to match.
+"(DF)". When the game disagrees with the stub, the game wins: fix the stub to match.

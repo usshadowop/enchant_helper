@@ -1,9 +1,9 @@
 -- The window (Window.lua), the options panel under Options > AddOns (Options.lua), the minimap button (Minimap.lua), and
 -- the settings they share (Core.SETTINGS, Core.set) with the commands.
 local env = ...
-local W, check, lastChat, EH = env.W, env.check, env.lastChat, env.EH
-local Core, P, H, O, Win, MM = EH.Core, EH.Prices, EH.House, EH.Options, EH.Window, EH.Minimap
-local db = EnchantHelperDB
+local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
+local Core, P, H, O, Win, MM = DF.Core, DF.Prices, DF.House, DF.Options, DF.Window, DF.Minimap
+local db = DisenchantFlipsDB
 
 local function strip(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function chatHas(text) for _, l in ipairs(W.chat) do if strip(l):find(text, 1, true) then return true end end return false end
@@ -28,21 +28,21 @@ check(Core.duration(45) == "45 s" and Core.duration(90) == "1 min 30 s" and Core
 print("== the commands")
 W.chat = {}
 W.slash("average 90")
-check(db.average == 90 and lastChat("readings of the last 1 min 30 s", true) ~= nil, "/eh average 90: the live price reaches 90 s back")
+check(db.average == 90 and lastChat("readings of the last 1 min 30 s", true) ~= nil, "/df average 90: the live price reaches 90 s back")
 W.slash("average 1:00")
-check(db.average == 60, "/eh average 1:00: a minute")
+check(db.average == 60, "/df average 1:00: a minute")
 W.chat = {}
 W.slash("average 5")
-check(db.average == 60 and lastChat("Price average: 15 s to 10 min.", true) ~= nil, "/eh average 5: under its range, refused")
+check(db.average == 60 and lastChat("Price average: 15 s to 10 min.", true) ~= nil, "/df average 5: under its range, refused")
 W.slash("warmup 2:30")
-check(db.warmup == 150, "/eh warmup 2:30: 150 s")
+check(db.warmup == 150, "/df warmup 2:30: 150 s")
 W.slash("warmup 99999")
-check(db.warmup == 150, "/eh warmup past half an hour: refused")
+check(db.warmup == 150, "/df warmup past half an hour: refused")
 W.slash("warmup 180")
 
-print("== the options panel: Options > AddOns > Enchant Helper")
+print("== the options panel: Options > AddOns > Disenchant Flips")
 local cat = O.category
-check(cat ~= nil and cat.name == "Enchant Helper", "a category named Enchant Helper")
+check(cat ~= nil and cat.name == "Disenchant Flips", "a category named Disenchant Flips")
 local inAddOns = false
 for _, c in ipairs(W.settings.addOn) do if c == cat then inAddOns = true end end
 check(inAddOns and #W.settings.categories == 1, "registered once, under AddOns")
@@ -54,14 +54,14 @@ for _, i in ipairs(cat.layout.initializers) do
 end
 check(kinds.slider == 6 and kinds.checkbox == 2 and kinds.button == 1, "six sliders, two tick boxes, one button")
 check(table.concat(headers, ", ") == "Buying, Material prices, Auction house cut, Display, Window", "in sections: " .. table.concat(headers, ", "))
-check(order[1] == "ENCHANTHELPER_MARGIN" and order[3] == "ENCHANTHELPER_AVERAGE" and order[8] == "ENCHANTHELPER_MINIMAP", "each under its own variable name, in order")
+check(order[1] == "DISENCHANTFLIPS_MARGIN" and order[3] == "DISENCHANTFLIPS_AVERAGE" and order[8] == "DISENCHANTFLIPS_MINIMAP", "each under its own variable name, in order")
 local all = true
 for _, s in ipairs(Core.SETTINGS) do
-	local st = W.settings.byVar["ENCHANTHELPER_" .. s.key:upper()]
+	local st = W.settings.byVar["DISENCHANTFLIPS_" .. s.key:upper()]
 	if not st or st.default ~= s.default or st:GetValue() ~= Core.get(s.key) or not st.name then all = false end
 end
-check(all, "every setting: its default as EH.DEFAULTS has it, its value read from the saved settings")
-local margin, average, tip, mini = W.settings.byVar.ENCHANTHELPER_MARGIN, W.settings.byVar.ENCHANTHELPER_AVERAGE, W.settings.byVar.ENCHANTHELPER_TOOLTIP, W.settings.byVar.ENCHANTHELPER_MINIMAP
+check(all, "every setting: its default as DF.DEFAULTS has it, its value read from the saved settings")
+local margin, average, tip, mini = W.settings.byVar.DISENCHANTFLIPS_MARGIN, W.settings.byVar.DISENCHANTFLIPS_AVERAGE, W.settings.byVar.DISENCHANTFLIPS_TOOLTIP, W.settings.byVar.DISENCHANTFLIPS_MINIMAP
 local avgSlider
 for _, i in ipairs(cat.layout.initializers) do if i.setting == average then avgSlider = i end end
 local fmt = avgSlider.options.formatters and avgSlider.options.formatters[MinimalSliderWithSteppersMixin.Label.Right]
@@ -85,18 +85,18 @@ check(db.margin == 20 and db.average == 60 and db.tooltip == true and db.minimap
 	"the panel's Defaults button: every setting back as it started")
 local opened = #W.settings.opened
 W.slash("options")
-check(#W.settings.opened == opened + 1 and W.settings.opened[#W.settings.opened] == cat:GetID(), "/eh options opens the game's options at this panel")
+check(#W.settings.opened == opened + 1 and W.settings.opened[#W.settings.opened] == cat:GetID(), "/df options opens the game's options at this panel")
 
-print("== the window: /eh opens and closes it")
-local f = EnchantHelperFrame
+print("== the window: /df opens and closes it")
+local f = DisenchantFlipsFrame
 check(f ~= nil and not f:IsShown(), "a window, shut to start with")
 local esc = false
-for _, n in ipairs(UISpecialFrames) do if n == "EnchantHelperFrame" then esc = true end end
+for _, n in ipairs(UISpecialFrames) do if n == "DisenchantFlipsFrame" then esc = true end end
 check(esc, "Escape closes it")
 W.slash("")
-check(f:IsShown(), "/eh opens it")
+check(f:IsShown(), "/df opens it")
 W.slash("")
-check(not f:IsShown(), "/eh again closes it")
+check(not f:IsShown(), "/df again closes it")
 local button
 for _, i in ipairs(cat.layout.initializers) do if i.kind == "button" then button = i end end
 button.click()
@@ -131,7 +131,7 @@ check(vt:find("Disenchant: 4s 22c after the 5% cut (live prices).", 1, true) ~= 
 	"it says what the item is worth after the cut, and what to buy it at")
 W.chat = {}
 W.click(slot)
-check(chatHas("disenchant 4s 44c, 4s 22c after the 5% cut") and chatHas("75% x 2.5 Strange Dust"), "a click on the filled slot: the whole working in chat (/eh value)")
+check(chatHas("disenchant 4s 44c, 4s 22c after the 5% cut") and chatHas("75% x 2.5 Strange Dust"), "a click on the filled slot: the whole working in chat (/df value)")
 W.tooltipLines = {}
 slot._scripts.OnEnter(slot)
 check(count(W.tooltipLines, "Disenchant (after 5% cut) | 4s 22c live") == 1, "hovering it: the item's tooltip, with the addon's lines")
@@ -162,13 +162,13 @@ check(H.mode() == "auto" and b.auto.selected, "Auto: told from the zone again")
 print("== the window: the other buttons")
 W.chat = {}
 W.click(b.prices)
-check(count(W.chat, "Strange Dust: 1s 44c (live") == 1 and chatHas("Large Brilliant Shard: no price"), "Material prices: every material in chat (/eh prices)")
+check(count(W.chat, "Strange Dust: 1s 44c (live") == 1 and chatHas("Large Brilliant Shard: no price"), "Material prices: every material in chat (/df prices)")
 W.chat = {}
 W.click(b.check)
-check(chatHas("24 materials, 24 named as expected"), "Check item IDs: /eh check")
+check(chatHas("24 materials, 24 named as expected"), "Check item IDs: /df check")
 W.chat = {}
 W.click(b.help)
-check(chatHas("Materials at the Horde AH:") and chatHas("/eh value"), "Status and commands: /eh help")
+check(chatHas("Materials at the Horde AH:") and chatHas("/df value"), "Status and commands: /df help")
 opened = #W.settings.opened
 W.click(b.options)
 check(#W.settings.opened == opened + 1, "Options: the game's options at this panel")
@@ -196,7 +196,7 @@ W.click(Win.closeButton)
 check(not f:IsShown(), "the X closes it")
 
 print("== the minimap button")
-local mb = EnchantHelperMinimapButton
+local mb = DisenchantFlipsMinimapButton
 check(mb and mb:IsShown(), "shown to start with")
 W.click(mb)
 check(f:IsShown(), "left-click: the window")
@@ -207,7 +207,7 @@ W.click(mb, "RightButton")
 check(#W.settings.opened == opened + 1, "right-click: the options")
 W.chat = {}
 W.slash("minimap off")
-check(not mb:IsShown() and db.minimap.show == false and mini.notified >= 1 and lastChat("minimap button is hidden", true) ~= nil, "/eh minimap off hides it (the options panel shows it)")
+check(not mb:IsShown() and db.minimap.show == false and mini.notified >= 1 and lastChat("minimap button is hidden", true) ~= nil, "/df minimap off hides it (the options panel shows it)")
 mini:SetValue(true)
 check(mb:IsShown() and db.minimap.show == true, "ticking Minimap button in the options shows it")
 Minimap:SetSize(160, 160)
@@ -219,10 +219,10 @@ check(mp[1] == "CENTER" and mp[2] == Minimap and math.abs(mp[4] - math.cos(math.
 
 print("== saved settings from 0.1.0")
 db.average, db.minimap, db.window = nil, nil, nil
-W.fire("ADDON_LOADED", "EnchantHelper")
+W.fire("ADDON_LOADED", "DisenchantFlips")
 check(db.average == 60 and db.minimap.show == true and db.minimap.angle == 225 and type(db.window) == "table", "the new settings are filled in: a minute's average, the minimap button shown")
 db.minimap = { show = false }
-W.fire("ADDON_LOADED", "EnchantHelper")
+W.fire("ADDON_LOADED", "DisenchantFlips")
 check(db.minimap.show == false and db.minimap.angle == 225, "a minimap setting missing a part: the part is filled in, the rest kept")
 check(#W.settings.categories == 1, "the options panel is registered once, however often the settings load")
 db.minimap.show = true

@@ -1,36 +1,36 @@
 --[[
-	Enchant Helper  -  the window: every feature on a button (loaded after Options.lua; see the .toc)
+	Disenchant Flips  -  the window: every feature on a button (loaded after Options.lua; see the .toc)
 
-	/eh, or a left-click on the minimap button, opens and closes it; Escape or the X closes it; drag it by any free spot
-	to move it (where it was left is kept: EnchantHelperDB.window).
+	/df, or a left-click on the minimap button, opens and closes it; Escape or the X closes it; drag it by any free spot
+	to move it (where it was left is kept: DisenchantFlipsDB.window).
 
 	* At the top, the state of things, read again every second while it is shown: the auction house you are at and its
 	  cut, the margin, how many materials have a live price (an older one, TSM's, none), the price average, the
 	  warm-up, and whether the auction house is open (prices are only read then).
 	* Item value: drop a weapon or armor piece on the slot (or click the slot with one on the cursor). It says what the
 	  item is worth disenchanted after the cut and what to buy it at; hovering the slot shows the item's tooltip with
-	  the addon's lines; a click on the filled slot writes the whole working in chat (/eh value); a right-click empties
+	  the addon's lines; a click on the filled slot writes the whole working in chat (/df value); a right-click empties
 	  it.
 	* Auction house cut: Auto (told from the zone), Faction, Neutral: which house's cut and prices the math uses
-	  (/eh ah). The one in use stays lit.
-	* Material prices (/eh prices), Check item IDs (/eh check), Status and commands (/eh help), Options (the game's
-	  Options > AddOns > Enchant Helper), Tooltip lines on / off (/eh tooltip), Minimap button shown / hidden
-	  (/eh minimap).
+	  (/df ah). The one in use stays lit.
+	* Material prices (/df prices), Check item IDs (/df check), Status and commands (/df help), Options (the game's
+	  Options > AddOns > Disenchant Flips), Tooltip lines on / off (/df tooltip), Minimap button shown / hidden
+	  (/df minimap).
 
 	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
-local P, V, H = EH.Prices, EH.Value, EH.House
+local DF = _G.DisenchantFlips
+local Core = DF.Core
+local P, V, H = DF.Prices, DF.Value, DF.House
 
 local Win = {}
-EH.Window = Win
+DF.Window = Win
 
 local WIDTH, PAD = 330, 12
 local BTN_W, BTN_H = 150, 22
 
-local frame = CreateFrame("Frame", "EnchantHelperFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+local frame = CreateFrame("Frame", "DisenchantFlipsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 frame:SetSize(WIDTH, 330)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
@@ -55,12 +55,12 @@ frame:SetScript("OnDragStop", function(self)
 	local db = Core.db()
 	if db and point then db.window = { point = point, relPoint = relPoint, x = x, y = y } end
 end)
-if UISpecialFrames then table.insert(UISpecialFrames, "EnchantHelperFrame") end -- (Escape closes it)
+if UISpecialFrames then table.insert(UISpecialFrames, "DisenchantFlipsFrame") end -- (Escape closes it)
 Win.frame = frame
 
 local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 title:SetPoint("TOPLEFT", PAD, -10)
-title:SetText("Enchant Helper")
+title:SetText("Disenchant Flips")
 local versionText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 versionText:SetPoint("TOPRIGHT", -32, -12)
 versionText:SetTextColor(0.6, 0.6, 0.6)
@@ -120,7 +120,7 @@ end
 
 -- item value ----------------------------------------------------------------------------
 Heading("Item value", -100)
-local slot = CreateFrame("Button", "EnchantHelperItemSlot", frame)
+local slot = CreateFrame("Button", "DisenchantFlipsItemSlot", frame)
 slot:SetSize(36, 36)
 slot:SetPoint("TOPLEFT", PAD, -118)
 slot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -213,17 +213,17 @@ end
 -- the rest --------------------------------------------------------------------------
 Heading("More", -218)
 local COL2 = PAD + BTN_W + 6
-Button("prices", "Material prices", PAD, -234, nil, "Every dust, essence and shard: its price at this auction house and where it comes from (live, read earlier, TSM). In chat; the same as /eh prices.",
+Button("prices", "Material prices", PAD, -234, nil, "Every dust, essence and shard: its price at this auction house and where it comes from (live, read earlier, TSM). In chat; the same as /df prices.",
 	function() Core.run("prices") end)
-Button("check", "Check item IDs", COL2, -234, nil, "Compares each material's item ID with the name your game gives it. It should say 24 named as expected. In chat; the same as /eh check.",
+Button("check", "Check item IDs", COL2, -234, nil, "Compares each material's item ID with the name your game gives it. It should say 24 named as expected. In chat; the same as /df check.",
 	function() Core.run("check") end)
-Button("help", "Status and commands", PAD, -262, nil, "The state of things and every /eh command, in chat (/eh help).",
+Button("help", "Status and commands", PAD, -262, nil, "The state of things and every /df command, in chat (/df help).",
 	function() Core.status() end)
-Button("options", "Options", COL2, -262, nil, "Margin, warm-up, price average, bait guard, the auction houses' cuts, tooltip lines, minimap button: in the game's Options, under AddOns > Enchant Helper.",
-	function() EH.Options.open() end)
-Button("tooltip", "Tooltip lines", PAD, -290, nil, "The disenchant value and the price to buy at, on the tooltips of weapons and armor (/eh tooltip on|off).",
+Button("options", "Options", COL2, -262, nil, "Margin, warm-up, price average, bait guard, the auction houses' cuts, tooltip lines, minimap button: in the game's Options, under AddOns > Disenchant Flips.",
+	function() DF.Options.open() end)
+Button("tooltip", "Tooltip lines", PAD, -290, nil, "The disenchant value and the price to buy at, on the tooltips of weapons and armor (/df tooltip on|off).",
 	function() Core.set("tooltip", not Core.get("tooltip")) end)
-Button("minimap", "Minimap button", COL2, -290, nil, "The Enchant Helper button on the edge of the minimap (/eh minimap on|off).",
+Button("minimap", "Minimap button", COL2, -290, nil, "The Disenchant Flips button on the edge of the minimap (/df minimap on|off).",
 	function() Core.set("minimap", not Core.get("minimap")) end)
 
 -- showing it ---------------------------------------------------------------------------

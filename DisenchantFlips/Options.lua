@@ -1,28 +1,28 @@
 --[[
-	Enchant Helper  -  the options panel: Options > AddOns > Enchant Helper (loaded after Tooltip.lua; see the .toc)
+	Disenchant Flips  -  the options panel: Options > AddOns > Disenchant Flips (loaded after Tooltip.lua; see the .toc)
 
 	The game's own settings list, as Forever's client builds it (Blizzard_Settings_Shared in the forever branch of
 	Gethe/wow-ui-source, 1.60.1; its Blizzard_ImplementationReadme.lua shows the calls): Settings.RegisterVerticalLayoutCategory,
 	one Settings.RegisterProxySetting per setting, a slider (Settings.CreateSlider) for a number and a tick box
 	(Settings.CreateCheckbox) for on / off, a section header over each group, and a button that opens the window. The
-	panel's Defaults button puts every setting back as EH.DEFAULTS has it.
+	panel's Defaults button puts every setting back as DF.DEFAULTS has it.
 
-	The settings are Core.SETTINGS (EnchantHelper.lua). Each is a proxy: the panel reads and writes it through Core.get
+	The settings are Core.SETTINGS (DisenchantFlips.lua). Each is a proxy: the panel reads and writes it through Core.get
 	and Core.set, so the panel, the window and the commands always agree; a change made by a command shows on the panel
 	at once (NotifyUpdate).
 
 	Not checked in the game yet: all of it (the calls are the ones the client's own readme gives).
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
+local DF = _G.DisenchantFlips
+local Core = DF.Core
 local Print = Core.Print
 
 local O = {}
-EH.Options = O
+DF.Options = O
 
-O.NAME = "Enchant Helper"
-local VAR = "ENCHANTHELPER_" -- the settings system's variable names: ENCHANTHELPER_MARGIN, ...
+O.NAME = "Disenchant Flips"
+local VAR = "DISENCHANTFLIPS_" -- the settings system's variable names: DISENCHANTFLIPS_MARGIN, ...
 
 -- a slider's value as the panel shows it at its right: "20%", "1 min"
 local function Formatter(s)
@@ -78,14 +78,14 @@ function O.register()
 	end
 	if layout and layout.AddInitializer and CreateSettingsButtonInitializer then
 		Header("Window")
-		layout:AddInitializer(CreateSettingsButtonInitializer("Enchant Helper window", "Open the window",
-			function() if EH.Window then EH.Window.show() end end,
-			"Every feature on a button: item values, material prices, the item ID check, which auction house counts. /eh opens it too.", true))
+		layout:AddInitializer(CreateSettingsButtonInitializer("Disenchant Flips window", "Open the window",
+			function() if DF.Window then DF.Window.show() end end,
+			"Every feature on a button: item values, material prices, the item ID check, which auction house counts. /df opens it too.", true))
 	end
 	Settings.RegisterAddOnCategory(category)
 end
 
--- open the game's options at this panel (the window's Options button, a right-click on the minimap button, /eh options)
+-- open the game's options at this panel (the window's Options button, a right-click on the minimap button, /df options)
 function O.open()
 	if not O.category then O.register() end
 	local c = O.category
@@ -93,7 +93,7 @@ function O.open()
 		local id = (c.GetID and c:GetID()) or c.ID
 		if pcall(Settings.OpenToCategory, id) then return true end
 	end
-	Print("The options are in the game's Options, under AddOns > Enchant Helper.")
+	Print("The options are in the game's Options, under AddOns > Disenchant Flips.")
 	return false
 end
 
@@ -105,4 +105,4 @@ end)
 
 Core.afterLoad(function() O.register() end)
 
-Core.command("options", function() O.open() end, "/eh options: the options (also in the game's Options > AddOns > Enchant Helper)")
+Core.command("options", function() O.open() end, "/df options: the options (also in the game's Options > AddOns > Disenchant Flips)")

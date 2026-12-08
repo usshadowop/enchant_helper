@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  what an item is worth disenchanted (loaded after Prices.lua; see the .toc)
+	Disenchant Flips  -  what an item is worth disenchanted (loaded after Prices.lua; see the .toc)
 
 	Value.of(item) works it out for an item ID or link (docs/PLAN.md, section 1):
 
@@ -18,14 +18,14 @@
 	  it needs has no price at all.
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
+local DF = _G.DisenchantFlips
+local Core = DF.Core
 local Print = Core.Print
-local D = EH.Data
-local P = EH.Prices
+local D = DF.Data
+local P = DF.Prices
 
 local V = {}
-EH.Value = V
+DF.Value = V
 
 local RANK = { live = 1, last = 2, tsm = 3 }
 
@@ -60,7 +60,7 @@ end
 
 local function Finish(v, house)
 	local db = Core.db()
-	v.cut = EH.House.cut(house)
+	v.cut = DF.House.cut(house)
 	v.net = v.gross * (1 - v.cut / 100)
 	v.margin = db.margin or 20
 	v.deBuy = math.floor(v.net * (1 - v.margin / 100))
@@ -78,7 +78,7 @@ function V.of(item, house)
 	local info, why = V.item(item)
 	if not info then return nil, why end
 	if not V.disenchantable(info) then return nil, "cannot be disenchanted" end
-	house = house or EH.House.current()
+	house = house or DF.House.current()
 	local row, rowNo, by = D.rowFor(info.minLevel, info.itemLevel)
 	local outcomes = D.outcomes(row, info.quality, info.kind, info.itemLevel)
 	-- (class: "armor" / "weapon"; kind: where the prices came from, "live" / "last" / "tsm")
@@ -120,9 +120,9 @@ end
 local function Pct(x) return ("%g%%"):format(math.floor(x * 1000 + 0.5) / 10) end
 V.pct = Pct
 
--- /eh value <item>
+-- /df value <item>
 Core.command("value", function(rest)
-	if not rest or rest == "" then Print("/eh value <shift-click an item>: what it is worth disenchanted, and how that is made up.") return end
+	if not rest or rest == "" then Print("/df value <shift-click an item>: what it is worth disenchanted, and how that is made up.") return end
 	local v, why = V.of(rest)
 	if not v then
 		Print("%s: %s.", rest, why == "loading" and "the client has not loaded it yet; try again in a moment" or tostring(why))
@@ -139,4 +139,4 @@ Core.command("value", function(rest)
 				P.kindText(part.kind, part.age, part.n), Core.money(part.value))
 		end
 	end
-end, "/eh value <item>: what an item is worth disenchanted, and how that is made up")
+end, "/df value <item>: what an item is worth disenchanted, and how that is made up")

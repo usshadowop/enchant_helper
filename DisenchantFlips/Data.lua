@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  what disenchanting gives (loaded after EnchantHelper.lua; see the .toc)
+	Disenchant Flips  -  what disenchanting gives (loaded after DisenchantFlips.lua; see the .toc)
 
 	The table is data, not code, so that measured results can replace it later (docs/PLAN.md, section 5). Where each
 	figure comes from:
@@ -17,14 +17,14 @@
 	  addon's records), so those have no row here and use TradeSkillMaster's figure.
 	* Purple: shards up to required level 50, a Nexus Crystal above, but no source says how many: no row here either.
 	* Every material's item ID was checked against Wowhead's Forever database; Strange Dust, Greater Magic Essence and
-	  Small Glimmering Shard also in the game (/eh check prints what the client calls each).
+	  Small Glimmering Shard also in the game (/df check prints what the client calls each).
 ]]
 
-local EH = _G.EnchantHelper
+local DF = _G.DisenchantFlips
 local D = {}
-EH.Data = D
+DF.Data = D
 
--- the materials, in the order /eh prices lists them
+-- the materials, in the order /df prices lists them
 D.MAT_ORDER = {
 	10940, 11083, 11137, 11176, 16204,                      -- dust: Strange, Soul, Vision, Dream, Illusion
 	10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203, -- essences, lesser and greater

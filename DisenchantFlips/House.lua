@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  which auction house you are at, and its cut (loaded after EnchantHelper.lua; see the .toc)
+	Disenchant Flips  -  which auction house you are at, and its cut (loaded after DisenchantFlips.lua; see the .toc)
 
 	Forever has two kinds of auction house (Item Sniper's House.lua, from the Forever guides and the owner):
 	* your faction's, in the capitals: it takes 5% of a sale;
@@ -8,20 +8,20 @@
 	The game does not say which one is open: AUCTION_HOUSE_SHOW carries nothing, and C_AuctionHouse has no call for it
 	(the forever branch's API documentation, 1.60.1). So it is told from where you are: in Stranglethorn Vale (or its
 	Cape), Tanaris or Winterspring, or in the subzone Booty Bay, Gadgetzan or Everlook, the neutral house; anywhere else,
-	your faction's. The names are the English ones the client gives. /eh ah says what the addon sees; /eh ah neutral or
-	/eh ah faction sets it by hand for this session (/eh ah auto goes back), for another language or a place the list
+	your faction's. The names are the English ones the client gives. /df ah says what the addon sees; /df ah neutral or
+	/df ah faction sets it by hand for this session (/df ah auto goes back), for another language or a place the list
 	does not know.
 
 	The owner wants both houses, each with the math of the one in use: the cut (House.cut) and the material prices
 	(Prices.lua keeps each house's readings apart).
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
+local DF = _G.DisenchantFlips
+local Core = DF.Core
 local Print = Core.Print
 
 local H = {}
-EH.House = H
+DF.House = H
 
 H.NEUTRAL_ZONES = { ["stranglethorn vale"] = true, ["the cape of stranglethorn"] = true, ["tanaris"] = true, ["winterspring"] = true }
 H.NEUTRAL_SUBZONES = { ["booty bay"] = true, ["gadgetzan"] = true, ["everlook"] = true }
@@ -96,11 +96,11 @@ end
 -- "auto" (told from where you are), or "neutral" / "faction" while set by hand
 function H.mode() return override or "auto" end
 
--- set it (/eh ah, the window's buttons): "auto", "neutral" or "faction"; says so in chat
+-- set it (/df ah, the window's buttons): "auto", "neutral" or "faction"; says so in chat
 function H.set(mode)
 	if mode == "neutral" or mode == "faction" then
 		override = mode
-		Print("Auction house: taken as the %s for this session (/eh ah auto: tell it from where you are).", H.text())
+		Print("Auction house: taken as the %s for this session (/df ah auto: tell it from where you are).", H.text())
 	elseif mode == "auto" then
 		override = nil
 		H.reset()
@@ -108,7 +108,7 @@ function H.set(mode)
 	end
 end
 
--- /eh ah [neutral | faction | auto]
+-- /df ah [neutral | faction | auto]
 Core.command("ah", function(rest)
 	local word = (rest or ""):lower():match("^%s*(%S*)")
 	if word == "neutral" or word == "faction" or word == "auto" then
@@ -120,7 +120,7 @@ Core.command("ah", function(rest)
 		Print("Auction house: %s.%s Zone: %s; subzone: %s.", H.text(), (not override and why) and (" Decided by: %s."):format(tostring(why)) or "",
 			tostring(w.zone), tostring(w.subzone))
 	end
-end, "/eh ah [neutral|faction|auto]: which auction house the math uses (told from where you are)")
+end, "/df ah [neutral|faction|auto]: which auction house the math uses (told from where you are)")
 
 -- a new zone: tell the house afresh at the next price that asks
 for _, e in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_ENTERING_WORLD", "AUCTION_HOUSE_SHOW" }) do

@@ -1,7 +1,7 @@
 -- The disenchant table (Data.lua) and which auction house you are at (House.lua).
 local env = ...
-local W, check, lastChat, EH = env.W, env.check, env.lastChat, env.EH
-local D, H = EH.Data, EH.House
+local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
+local D, H = DF.Data, DF.House
 
 print("== the disenchant table")
 local n = 0
@@ -11,7 +11,7 @@ local listed = {}
 for _, id in ipairs(D.MAT_ORDER) do listed[id] = true end
 local allListed = true
 for id in pairs(D.MATS) do if not listed[id] then allListed = false end end
-check(allListed, "every material is in the order /eh prices lists them")
+check(allListed, "every material is in the order /df prices lists them")
 check(D.MATS[10940] == "Strange Dust" and D.MATS[10939] == "Greater Magic Essence" and D.MATS[10978] == "Small Glimmering Shard",
 	"the three IDs checked in the game: 10940 Strange Dust, 10939 Greater Magic Essence, 10978 Small Glimmering Shard")
 
@@ -65,11 +65,11 @@ W.fire("ZONE_CHANGED_NEW_AREA")
 check(H.current() == "faction", "a zone change is noticed")
 W.chat = {}
 W.slash("ah neutral")
-check(H.current() == "neutral" and lastChat("neutral AH (15% cut, set by hand)", true) ~= nil, "/eh ah neutral sets it by hand")
+check(H.current() == "neutral" and lastChat("neutral AH (15% cut, set by hand)", true) ~= nil, "/df ah neutral sets it by hand")
 W.slash("ah auto")
-check(H.current() == "faction", "/eh ah auto goes back to the zone")
+check(H.current() == "faction", "/df ah auto goes back to the zone")
 W.slash("ah")
-check(lastChat("Decided by: Orgrimmar", true) ~= nil, "/eh ah says what decided it")
-EnchantHelperDB.cutNeutral = 12
+check(lastChat("Decided by: Orgrimmar", true) ~= nil, "/df ah says what decided it")
+DisenchantFlipsDB.cutNeutral = 12
 check(H.cut("neutral") == 12, "the cuts are settings")
-EnchantHelperDB.cutNeutral = 15
+DisenchantFlipsDB.cutNeutral = 15

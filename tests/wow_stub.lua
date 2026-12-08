@@ -1,6 +1,6 @@
--- Minimal WoW: Forever client stub for exercising Enchant Helper headlessly under Lua 5.1.
--- Copied from Item Sniper (usshadowop/item_sniper, tests/wow_stub.lua, 1.133.0); additions for Enchant Helper are
--- marked "(EH)".
+-- Minimal WoW: Forever client stub for exercising Disenchant Flips headlessly under Lua 5.1.
+-- Copied from Item Sniper (usshadowop/item_sniper, tests/wow_stub.lua, 1.133.0); additions for Disenchant Flips are
+-- marked "(DF)".
 -- Fakes: frames/events/scripts, a throttled auction house with commodity + item search,
 -- commodity quotes, PlaceBid, and the hardware-event rule for restricted functions.
 
@@ -33,6 +33,8 @@ function GetBindingKey(action) for k, a in pairs(W.bindings) do if a == action t
 function SetBinding(key, action) if action then W.bindings[key] = action else W.bindings[key] = nil end return true end
 function GetBuildInfo() return "1.60.1", "70862", "Nov 7 2026", 16001 end
 C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and W.version or nil end } -- W.version: read from the .toc by the test
+W.loadedAddOns = {} -- (DF) other addons loaded: C_AddOns.IsAddOnLoaded(name)
+C_AddOns.IsAddOnLoaded = function(name) return W.loadedAddOns[name] and true or false end
 function SaveBindings() end
 function GetCurrentBindingSet() return 1 end
 SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12889, RAID_WARNING = 8959, TELL_MESSAGE = 3081, LOOT_WINDOW_COIN_SOUND = 120 }
@@ -210,8 +212,8 @@ Enum = {
 	AuctionHouseSortOrder = { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4, TimeRemaining = 5 },
 	AuctionHouseError = { NotEnoughMoney = 0, HigherBid = 1, ItemNotFound = 4, DatabaseError = 2 },
 	ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 },
-	TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }, -- (EH) TooltipInfoSharedDocumentation, forever branch 1.60.1
-	AuctionHouseFilter = { UncommonQuality = 8, RareQuality = 9, EpicQuality = 10 }, -- (EH) AuctionHouseEnumsDocumentation
+	TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }, -- (DF) TooltipInfoSharedDocumentation, forever branch 1.60.1
+	AuctionHouseFilter = { UncommonQuality = 8, RareQuality = 9, EpicQuality = 10 }, -- (DF) AuctionHouseEnumsDocumentation
 }
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) W.chat[#W.chat + 1] = msg; if W.verbose then print("  [chat] " .. msg) end end }
@@ -219,13 +221,13 @@ W.tooltipLines = {} -- every line a tooltip was given (tests clear it before loo
 GameTooltip = setmetatable({
 	SetText = function(_, text) W.tooltipLines[#W.tooltipLines + 1] = tostring(text) end,
 	AddLine = function(_, text) W.tooltipLines[#W.tooltipLines + 1] = tostring(text) end,
-	-- (EH) a left and a right text on one line, kept as "left | right"
+	-- (DF) a left and a right text on one line, kept as "left | right"
 	AddDoubleLine = function(_, l, r) W.tooltipLines[#W.tooltipLines + 1] = tostring(l) .. " | " .. tostring(r) end,
-	-- (EH) the item the tooltip shows: name, link, itemID (W.tooltipItem, set by W.showItemTooltip)
+	-- (DF) the item the tooltip shows: name, link, itemID (W.tooltipItem, set by W.showItemTooltip)
 	GetItem = function() local id = W.tooltipItem; if id and W.items[id] then return W.items[id].name, W.link(id), id end end,
 }, { __index = function() return function() end end })
 
--- (EH) items as the game names them ------------------------------------------
+-- (DF) items as the game names them ------------------------------------------
 -- the link the game would give an item ("|cff1eff00|Hitem:15210::::::::::|h[Raider Shortsword]|h|r"); W.itemIDOf reads
 -- an ID back from a number, an "item:" string or a link
 function W.link(id)
@@ -237,7 +239,7 @@ function W.itemIDOf(x)
 	if type(x) == "string" then return tonumber(x:match("item:(%d+)") or x:match("^i:(%d+)") or x:match("^(%d+)$")) end
 end
 
--- (EH) TooltipDataProcessor, as the forever branch has it (Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua):
+-- (DF) TooltipDataProcessor, as the forever branch has it (Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua):
 -- AddTooltipPostCall(type, fn) runs fn(tooltip, data) after the game has filled a tooltip of that type.
 -- W.showItemTooltip(id) shows an item on GameTooltip the way hovering it in the bags does.
 W.tooltipPostCalls = {}
@@ -257,10 +259,10 @@ function W.showItemTooltip(id, tooltip)
 	return W.tooltipLines
 end
 
--- (EH) GameTooltip:SetHyperlink(link) on an item fills the tooltip and runs the item post-calls, as the game does
+-- (DF) GameTooltip:SetHyperlink(link) on an item fills the tooltip and runs the item post-calls, as the game does
 GameTooltip.SetHyperlink = function(self, link) W.tooltipLink = link; W.showItemTooltip(W.itemIDOf(link), self) end
 
--- (EH) The game's options panel, as the forever branch has it (Blizzard_Settings_Shared, 1.60.1; its
+-- (DF) The game's options panel, as the forever branch has it (Blizzard_Settings_Shared, 1.60.1; its
 -- Blizzard_ImplementationReadme.lua): a vertical list per category, proxy settings read and written through the
 -- addon's get / set, sliders, tick boxes, section headers and buttons added to the category's layout in order.
 -- W.settings.byVar[variable] is each setting; W.settingsDefaults(category) is the panel's Defaults button;
@@ -321,7 +323,7 @@ function W.settingsDefaults(category)
 end
 UISpecialFrames = {}
 
--- (EH) TradeSkillMaster: W.tsm[source][itemID] = copper. TSM_API.GetCustomPriceValue(source, "i:<id>") answers from it,
+-- (DF) TradeSkillMaster: W.tsm[source][itemID] = copper. TSM_API.GetCustomPriceValue(source, "i:<id>") answers from it,
 -- or nil and a reason, as TSM does. W.noTSM = true: TSM is not loaded.
 W.tsm = {}
 W.tsmCalls = 0
@@ -336,7 +338,7 @@ local tsmAPI = {
 }
 TSM_API = setmetatable({}, { __index = function(_, k) if not W.noTSM then return tsmAPI[k] end end })
 
--- (EH) where the player is: W.zone, W.subzone (English names, as the client gives them), W.faction
+-- (DF) where the player is: W.zone, W.subzone (English names, as the client gives them), W.faction
 function GetRealZoneText() return W.zone or "Orgrimmar" end
 function GetSubZoneText() return W.subzone or "" end
 function UnitFactionGroup() return W.faction or "Horde", W.faction or "Horde" end
@@ -509,8 +511,8 @@ function W.press(fn) -- simulate a hardware event
 	fn()
 	W.hw = false
 end
-function W.slash(msg) SlashCmdList.ENCHANTHELPER(msg) end
--- (EH) a mouse click on a button: its OnClick, inside a hardware event ("LeftButton" unless named)
+function W.slash(msg) SlashCmdList.DISENCHANTFLIPS(msg) end
+-- (DF) a mouse click on a button: its OnClick, inside a hardware event ("LeftButton" unless named)
 function W.click(btn, mouse)
 	assert(btn and btn._scripts.OnClick, "a button with an OnClick")
 	W.press(function() btn._scripts.OnClick(btn, mouse or "LeftButton") end)
@@ -600,7 +602,7 @@ NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
 C_Item = {
 	-- (1.88.0) what the bags hold of an item (the stub has no bank)
 	GetItemCount = function(id) return W.bagCount(id) end,
-	-- (EH) as the game: itemID, type, subtype, equip slot, icon, classID, subclassID, from an ID or a link, with no
+	-- (DF) as the game: itemID, type, subtype, equip slot, icon, classID, subclassID, from an ID or a link, with no
 	-- server data needed. Forever: name lookups return nothing.
 	GetItemInfoInstant = function(x)
 		local id = W.itemIDOf(x)
@@ -608,7 +610,7 @@ C_Item = {
 		local it = W.items[id] or {}
 		return id, "", "", it.equipLoc or "", 1, it.classID or 7, it.subclassID or 5
 	end,
-	-- (EH) item fields: quality (1 white, 2 green, 3 blue, 4 purple), minLevel (required level), classID (2 weapon,
+	-- (DF) item fields: quality (1 white, 2 green, 3 blue, 4 purple), minLevel (required level), classID (2 weapon,
 	-- 4 armor, 7 trade goods), subclassID, equipLoc; an ID or a link, as in the game
 	GetItemInfo = function(x) local id = W.itemIDOf(x); local it = id and W.items[id]; if it and not it.uncached then return it.name, W.link(id), it.quality or 1, it.infoLevel or it.ilvl or 1, it.minLevel or 1, "Trade Goods", "Trade Goods", it.stack or 20, it.equipLoc or "", 1, it.sellPrice, it.classID or 7, it.subclassID or 5, it.bind end end, -- (14th: how it binds, 1 = on pickup, 4 = quest)
 	GetItemIconByID = function() return 1 end,

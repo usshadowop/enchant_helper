@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  the core: namespace, saved settings, events, the slash command (loaded first; see the .toc)
+	Disenchant Flips  -  the core: namespace, saved settings, events, the slash command (loaded first; see the .toc)
 
 	An auction house addon for World of Warcraft: Forever (not Classic). It works out what weapons and armor are worth
 	disenchanted, from the auction house's live prices of the materials, and (from later versions) finds the ones listed
@@ -9,24 +9,27 @@
 	0.1.0: the disenchant table (Data.lua), which auction house you are at and its cut (House.lua), the materials' prices
 	read live at the auction house (Prices.lua), an item's disenchant value (Value.lua) and a line on item tooltips
 	(Tooltip.lua).
-	0.2.0: the Enchant Helper window with every feature on a button (Window.lua), the options panel under Options >
-	AddOns (Options.lua), the minimap button (Minimap.lua); the price average over 1 minute (the owner's choice).
+	0.2.0: the window with every feature on a button (Window.lua), the options panel under Options > AddOns
+	(Options.lua), the minimap button (Minimap.lua); the price average over 1 minute (the owner's choice).
+	0.3.0: renamed from Enchant Helper (the owner's choice): the folder, the global table, the saved settings
+	(DisenchantFlipsDB: the game keeps them in a file named after the folder, so the old ones do not carry over), the
+	commands (/df; /eh still works). A copy of the old addon left installed is named in chat.
 
 	The owner's rules, for every version: this is Forever, not Classic; never the whisper sound; live auction house data
 	beats TradeSkillMaster's, which only fills a gap.
 ]]
 
 local ADDON_NAME = ...
-local EH = {}
-_G.EnchantHelper = EH
-EH.name = ADDON_NAME or "EnchantHelper"
+local DF = {}
+_G.DisenchantFlips = DF
+DF.name = ADDON_NAME or "DisenchantFlips"
 
 local Core = {}
-EH.Core = Core
+DF.Core = Core
 
 -- saved settings and what they start as. A newer build fills in what an older one did not save; an older build
 -- ignores what it does not know.
-EH.DEFAULTS = {
+DF.DEFAULTS = {
 	margin = 20,      -- % under the disenchant value (after the cut) an item is worth buying at (the owner's choice)
 	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea; buying comes later)
 	average = 60,     -- seconds: a material's live price is the average of its readings this recent (the owner's choice, 0.2.0)
@@ -40,16 +43,16 @@ EH.DEFAULTS = {
 	warm = {},        -- the warm-up, per house (Prices.lua)
 }
 
-function Core.db() return EnchantHelperDB end
+function Core.db() return DisenchantFlipsDB end
 
 -- the version in the .toc, as the game reads it
 function Core.version()
 	local get = C_AddOns and C_AddOns.GetAddOnMetadata
-	return get and get(EH.name, "Version") or "?"
+	return get and get(DF.name, "Version") or "?"
 end
 
 -- chat ------------------------------------------------------------------------
-local PREFIX = "|cff9d7bffEnchant Helper|r: "
+local PREFIX = "|cff9d7bffDisenchant Flips|r: "
 function Core.Print(fmt, ...)
 	local msg = select("#", ...) > 0 and fmt:format(...) or fmt
 	DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
@@ -106,10 +109,10 @@ function Core.on(event, fn)
 end
 
 Core.on("ADDON_LOADED", function(name)
-	if name ~= EH.name then return end
-	EnchantHelperDB = EnchantHelperDB or {}
-	local db = EnchantHelperDB
-	for k, v in pairs(EH.DEFAULTS) do
+	if name ~= DF.name then return end
+	DisenchantFlipsDB = DisenchantFlipsDB or {}
+	local db = DisenchantFlipsDB
+	for k, v in pairs(DF.DEFAULTS) do
 		if type(v) == "table" then
 			if type(db[k]) ~= "table" then db[k] = {} end
 			for k2, v2 in pairs(v) do if db[k][k2] == nil then db[k][k2] = v2 end end
@@ -118,14 +121,14 @@ Core.on("ADDON_LOADED", function(name)
 		end
 	end
 	db.settingsVersion = db.settingsVersion or 1
-	EH.loaded = true
-	for _, fn in ipairs(EH.onLoad or {}) do fn(db) end
+	DF.loaded = true
+	for _, fn in ipairs(DF.onLoad or {}) do fn(db) end
 end)
 
 -- files loaded after this one ask to be told when the saved settings are there
 function Core.afterLoad(fn)
-	EH.onLoad = EH.onLoad or {}
-	table.insert(EH.onLoad, fn)
+	DF.onLoad = DF.onLoad or {}
+	table.insert(DF.onLoad, fn)
 end
 
 -- the settings ------------------------------------------------------------------------
@@ -150,12 +153,12 @@ Core.SETTINGS = {
 	{ key = "minimap", section = "Display", name = "Minimap button", kind = "boolean",
 		get = function(db) return db.minimap.show and true or false end,
 		set = function(db, v) db.minimap.show = v end,
-		tip = "The Enchant Helper button on the edge of the minimap. Left-click: the window. Right-click: these options. Drag it to move it." },
+		tip = "The Disenchant Flips button on the edge of the minimap. Left-click: the window. Right-click: these options. Drag it to move it." },
 }
 local byKey = {}
 for _, s in ipairs(Core.SETTINGS) do
 	s.kind = s.kind or "number"
-	local d = EH.DEFAULTS[s.key]
+	local d = DF.DEFAULTS[s.key]
 	s.default = type(d) == "table" and d.show or d
 	byKey[s.key] = s
 end
@@ -198,7 +201,7 @@ function Core.set(key, value, from)
 end
 
 -- the slash command -------------------------------------------------------------
--- Core.command(word, fn, help): /eh <word> <rest> calls fn(rest); help is the line /eh help prints for it
+-- Core.command(word, fn, help): /df <word> <rest> calls fn(rest); help is the line /df help prints for it
 local commands, helpLines = {}, {}
 function Core.command(word, fn, help)
 	commands[word] = fn
@@ -211,16 +214,16 @@ function Core.run(word, rest)
 	if fn then fn(rest or "") end
 end
 
--- the state of things and every command, in chat (/eh help; the window's "Status and commands")
+-- the state of things and every command, in chat (/df help; the window's "Status and commands")
 function Core.status()
 	local db = Core.db()
-	Print("version %s. %s. Margin %s%%.", Core.version(), EH.House and EH.House.text() or "?", tostring(db.margin))
-	if EH.Prices then Print("  %s", EH.Prices.statusLine()) end
+	Print("version %s. %s. Margin %s%%.", Core.version(), DF.House and DF.House.text() or "?", tostring(db.margin))
+	if DF.Prices then Print("  %s", DF.Prices.statusLine()) end
 	for _, line in ipairs(helpLines) do Print("  %s", line) end
 end
 local Status = Core.status
 
-Core.command("help", function() Status() end, "/eh: the Enchant Helper window, open or closed. /eh help: this list")
+Core.command("help", function() Status() end, "/df: the Disenchant Flips window, open or closed. /df help: this list")
 Core.command("version", function() Print("version %s", Core.version()) end)
 
 -- seconds, or minutes and seconds (2:30)
@@ -238,40 +241,50 @@ Core.command("margin", function(rest)
 	if ok then
 		Print("Margin: %s%%. An item is worth buying at %s%% of its disenchant value after the cut.", tostring(n), tostring(100 - n))
 	else
-		Print("Margin: %s%% (how far under the disenchant value an item is worth buying). /eh margin <0 to 95> changes it.", tostring(db.margin))
+		Print("Margin: %s%% (how far under the disenchant value an item is worth buying). /df margin <0 to 95> changes it.", tostring(db.margin))
 	end
-end, "/eh margin <percent>: how far under the disenchant value to buy (20 to start with)")
+end, "/df margin <percent>: how far under the disenchant value to buy (20 to start with)")
 
 Core.command("warmup", function(rest)
 	local n = Seconds(rest)
 	local ok, why = false, nil
 	if n then ok, why = Core.set("warmup", n) end
 	if why then Print(why) end
-	Print("Warm-up: %s of live material prices before anything is bought%s.", Core.duration(Core.db().warmup), ok and "" or " (/eh warmup <seconds> or <m:ss> changes it)")
-end, "/eh warmup <seconds>: live readings needed before buying (180 to start with)")
+	Print("Warm-up: %s of live material prices before anything is bought%s.", Core.duration(Core.db().warmup), ok and "" or " (/df warmup <seconds> or <m:ss> changes it)")
+end, "/df warmup <seconds>: live readings needed before buying (180 to start with)")
 
 Core.command("average", function(rest)
 	local n = Seconds(rest)
 	local ok, why = false, nil
 	if n then ok, why = Core.set("average", n) end
 	if why then Print(why) end
-	Print("Price average: a material's live price is the average of its readings of the last %s%s.", Core.duration(Core.db().average), ok and "" or " (/eh average <seconds> or <m:ss> changes it)")
-end, "/eh average <seconds>: how far back a material's live price reaches (60 to start with)")
+	Print("Price average: a material's live price is the average of its readings of the last %s%s.", Core.duration(Core.db().average), ok and "" or " (/df average <seconds> or <m:ss> changes it)")
+end, "/df average <seconds>: how far back a material's live price reaches (60 to start with)")
 
 Core.command("tooltip", function(rest)
 	local w = (rest or ""):lower():match("^%s*(%S*)")
 	if w == "on" then Core.set("tooltip", true) elseif w == "off" then Core.set("tooltip", false) end
 	Print("Tooltip lines: %s.", Core.db().tooltip and "on" or "off")
-end, "/eh tooltip on|off: the disenchant lines on item tooltips")
+end, "/df tooltip on|off: the disenchant lines on item tooltips")
 
-SLASH_ENCHANTHELPER1 = "/eh"
-SLASH_ENCHANTHELPER2 = "/enchanthelper"
-SlashCmdList.ENCHANTHELPER = function(msg)
-	if not EH.loaded then return end
+SLASH_DISENCHANTFLIPS1 = "/df"
+SLASH_DISENCHANTFLIPS2 = "/disenchantflips"
+SLASH_DISENCHANTFLIPS3 = "/eh" -- (its command when it was Enchant Helper, 0.1.0 and 0.2.0)
+SlashCmdList.DISENCHANTFLIPS = function(msg)
+	if not DF.loaded then return end
 	local word, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	word = (word or ""):lower()
 	local fn = commands[word]
 	if fn then fn(rest)
-	elseif word == "" and EH.Window then EH.Window.toggle()
+	elseif word == "" and DF.Window then DF.Window.toggle()
 	else Status() end
 end
+
+-- the addon was Enchant Helper until 0.3.0: a copy of it still installed would read the auction house and add tooltip
+-- lines as well (after every addon has loaded, so its name is known either way)
+Core.on("PLAYER_LOGIN", function()
+	local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
+	if loaded and loaded("EnchantHelper") then
+		Print("|cffff4040the old Enchant Helper is installed too.|r It is this addon under its old name: delete its folder, Interface\\AddOns\\EnchantHelper, and /reload.")
+	end
+end)

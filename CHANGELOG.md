@@ -3,9 +3,31 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.2.0
+## 0.3.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Enchant Helper is now Disenchant Flips** (your choice). Nothing else changed.
+
+- **The folder is `DisenchantFlips`.** Delete the old `Interface\AddOns\EnchantHelper` folder when you put the new one
+  in. If both are installed, both read the auction house and both add tooltip lines; Disenchant Flips says so in chat
+  at login.
+- **The command is `/df`** (or `/disenchantflips`). `/eh` still works.
+- The window, the options panel (Options > AddOns > **Disenchant Flips**) and the minimap button carry the new name.
+
+Watch for:
+- The AddOns list at the character screen shows Disenchant Flips, and no Enchant Helper.
+
+Not tested in the game: the rename itself, and everything from 0.1.0 and 0.2.0.
+
+Saved settings: **start fresh.** The game keeps an addon's saved settings in a file named after its folder, so the new
+name cannot read the old file (`EnchantHelper.lua` under `WTF\Account\<account>\SavedVariables`, which you can delete).
+Lost with it: any setting you changed from its starting value, and the material price readings, so the warm-up starts
+over at the auction house. Going back to 0.2.0 or older finds its old file again.
+
+## 0.2.0
+
+Build: `5742833` ([zip](https://github.com/usshadowop/enchant_helper/archive/5742833745834c4b59761155f18ceb9a1edbbd67.zip))
 
 **A window with every feature on a button, the options in the game's Options menu, a minimap button, and material
 prices averaged over 1 minute.** Still nothing is bought; the scanner comes next (0.3.0).

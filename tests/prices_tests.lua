@@ -1,14 +1,14 @@
 -- The materials' live prices (Prices.lua): read at the auction house every 15 s, averaged with the bait guard, kept per
 -- house, falling back to the last reading, then TradeSkillMaster; and the warm-up.
 local env = ...
-local W, check, lastChat, EH = env.W, env.check, env.lastChat, env.EH
-local P, D = EH.Prices, EH.Data
-local db = EnchantHelperDB
+local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
+local P, D = DF.Prices, DF.Data
+local db = DisenchantFlipsDB
 
 local function sends() local n = 0; for _, s in ipairs(W.ah.sendLog or {}) do if s.name == "SearchForItemKeys" then n = n + 1 end end return n end
 
 W.zone, W.subzone = "Orgrimmar", ""
-EH.House.reset()
+DF.House.reset()
 -- listed now: Strange Dust 1s 44c, Greater Magic Essence 5s 4c, Small Glimmering Shard 4s 54c (the owner's TSM
 -- figures, 1.60.1); Soul Dust has two listings, the cheapest counts
 W.ah.setCommodity(10940, { { unitPrice = 144, quantity = 274 } })
@@ -102,11 +102,11 @@ W.noTSM = false
 
 print("== each house has its own readings")
 W.zone, W.subzone = "Stranglethorn Vale", "Booty Bay"
-EH.House.reset()
+DF.House.reset()
 p, kind = P.price(10940)
 check(p == 999 and kind == "tsm", "at the neutral AH the Horde AH's readings do not count (TSM fills in)")
 W.zone, W.subzone = "Orgrimmar", ""
-EH.House.reset()
+DF.House.reset()
 check(P.price(10940) == 130, "back at the Horde AH, its own")
 
 print("== the warm-up: a few minutes of readings before anything is bought")
@@ -133,17 +133,17 @@ done, sofar = P.warmState()
 check(not done and sofar <= 2, "more than 5 minutes away: it starts again (the warm-up's gap is 5 minutes, whatever the price average)")
 W.fire("AUCTION_HOUSE_CLOSED")
 
-print("== /eh prices, /eh check, /eh help")
+print("== /df prices, /df check, /df help")
 W.chat = {}
 W.slash("prices")
-check(lastChat("Strange Dust: 1s 30c (live", true) ~= nil or lastChat("Strange Dust: ", true) ~= nil, "/eh prices lists Strange Dust")
+check(lastChat("Strange Dust: 1s 30c (live", true) ~= nil or lastChat("Strange Dust: ", true) ~= nil, "/df prices lists Strange Dust")
 check(lastChat("Dream Dust: 15s (TSM)", true) ~= nil, "a TSM price says so")
 local lines = 0
 for _, l in ipairs(W.chat) do if l:find("^.-:  ") then lines = lines + 1 end end
 check(lines == 24, "one line per material (" .. lines .. ")")
 W.chat = {}
 W.slash("check")
-check(lastChat("24 materials, 24 named as expected, 0 differ, 0 not loaded yet", true) ~= nil, "/eh check: every ID gives the name expected")
+check(lastChat("24 materials, 24 named as expected, 0 differ, 0 not loaded yet", true) ~= nil, "/df check: every ID gives the name expected")
 W.items[11083].name = "Something Else"
 W.chat = {}
 W.slash("check")
@@ -151,7 +151,7 @@ check(lastChat("11083: the client says Something Else, the addon expects Soul Du
 W.items[11083].name = "Soul Dust"
 W.chat = {}
 W.slash("help")
-check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/eh value", true) ~= nil, "/eh help says the state of things and lists the commands")
+check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/df value", true) ~= nil, "/df help says the state of things and lists the commands")
 W.chat = {}
 W.slash("prices")
-check(lastChat("live: the average of the last 1 min", true) ~= nil, "/eh prices says how far back the live price reaches")
+check(lastChat("live: the average of the last 1 min", true) ~= nil, "/df prices says how far back the live price reaches")

@@ -1,8 +1,8 @@
--- An item's disenchant value (Value.lua), /eh value, and the tooltip lines (Tooltip.lua).
+-- An item's disenchant value (Value.lua), /df value, and the tooltip lines (Tooltip.lua).
 local env = ...
-local W, check, lastChat, EH = env.W, env.check, env.lastChat, env.EH
-local P, V, D = EH.Prices, EH.Value, EH.Data
-local db = EnchantHelperDB
+local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
+local P, V, D = DF.Prices, DF.Value, DF.Data
+local db = DisenchantFlipsDB
 
 local function strip(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function tipText(id)
@@ -30,7 +30,7 @@ W.items[SHIRT] = { name = "Test Green Shirt", quality = 2, classID = 4, minLevel
 db.prices, db.warm = {}, {}
 W.tsm = {}
 W.zone, W.subzone = "Orgrimmar", ""
-EH.House.reset()
+DF.House.reset()
 for _, house in ipairs({ "faction", "neutral" }) do
 	P.note(10940, 144, 100, house)
 	P.note(10939, 504, 10, house)
@@ -51,11 +51,11 @@ check(w and w.gross == 662, "the same level as a weapon: mostly essence, 6s 62c"
 
 print("== the house in use decides the cut")
 W.zone, W.subzone = "Tanaris", "Gadgetzan"
-EH.House.reset()
+DF.House.reset()
 v = V.of(BRACERS)
 check(v.cut == 15 and v.net == 377 and v.house == "neutral", "at the neutral AH: 15% cut, 3s 77c")
 W.zone, W.subzone = "Orgrimmar", ""
-EH.House.reset()
+DF.House.reset()
 
 print("== the vendor price is a floor")
 P.note(10998, 700, 5, "faction") -- Lesser Astral Essence, for the staff's row
@@ -103,21 +103,21 @@ print("== the margin is a setting")
 W.chat = {}
 W.slash("margin 25")
 v = V.of(BRACERS)
-check(db.margin == 25 and v.deBuy == math.floor(421.705 * 0.75), "/eh margin 25: buy at 75% of the value after the cut")
+check(db.margin == 25 and v.deBuy == math.floor(421.705 * 0.75), "/df margin 25: buy at 75% of the value after the cut")
 W.slash("margin 20")
 W.slash("margin abc")
 check(db.margin == 20 and lastChat("Margin: 20%", true) ~= nil, "a word that is not a number changes nothing")
 
-print("== /eh value")
+print("== /df value")
 W.chat = {}
 W.slash("value " .. W.link(BRACERS))
 check(lastChat("disenchant 4s 44c, 4s 22c after the 5% cut", true) ~= nil and lastChat("Buy at or under 3s 37c (20% margin)", true) ~= nil,
-	"/eh value <link>: the value, after the cut, and what to buy at")
+	"/df value <link>: the value, after the cut, and what to buy at")
 check(lastChat("75% x 2.5 Strange Dust at 1s 44c", true) ~= nil and lastChat("5% x 1 Small Glimmering Shard", true) ~= nil, "and what it is made of")
 check(lastChat("green armor, row 2 (by required level 14)", true) ~= nil, "and which row, decided by what")
 W.chat = {}
 W.slash("value " .. W.link(STAFF))
-check(lastChat("the vendor pays more than disenchanting", true) ~= nil, "/eh value says when the vendor pays more")
+check(lastChat("the vendor pays more than disenchanting", true) ~= nil, "/df value says when the vendor pays more")
 W.chat = {}
 W.slash("value " .. W.link(WHITE))
 check(lastChat("cannot be disenchanted", true) ~= nil, "and when an item cannot be disenchanted")
@@ -144,7 +144,7 @@ db.prices.faction[11083] = nil
 t = tipText(UNLOADED)
 check(has(t, "Disenchant | no price yet (open the auction house)") ~= nil, "a material with no price: says so")
 W.slash("tooltip off")
-check(#tipText(BRACERS) == 0, "/eh tooltip off: no lines")
+check(#tipText(BRACERS) == 0, "/df tooltip off: no lines")
 W.slash("tooltip on")
 local real = V.of
 V.of = function() error("boom") end

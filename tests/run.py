@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the headless Enchant Helper tests under Lua 5.1 (the game's Lua version).
+"""Runs the headless Disenchant Flips tests under Lua 5.1 (the game's Lua version).
 
 Needs either a `lua5.1` binary on PATH or the `lupa` Python package (pip install lupa).
     python3 tests/run.py
@@ -9,7 +9,7 @@ Copied from Item Sniper's tests/run.py and cut down (no speed table yet).
 import os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ADDON = os.path.join(os.path.dirname(HERE), "EnchantHelper")
+ADDON = os.path.join(os.path.dirname(HERE), "DisenchantFlips")
 
 
 def toc_version(text):
@@ -18,25 +18,25 @@ def toc_version(text):
 
 
 def version_problem():
-    """CLAUDE.md, "Versions and changelog": a change under EnchantHelper/ needs a higher version than main has."""
+    """CLAUDE.md, "Versions and changelog": a change under DisenchantFlips/ needs a higher version than main has."""
     root = os.path.dirname(HERE)
     def git(*args):
         return subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True)
     try:
-        base = git("show", "origin/main:EnchantHelper/EnchantHelper.toc")
+        base = git("show", "origin/main:DisenchantFlips/DisenchantFlips.toc")
         if base.returncode != 0:
             return None  # no git, or no origin/main (or no addon on it) yet: nothing to compare with
-        changed = git("diff", "--quiet", "origin/main", "--", "EnchantHelper").returncode == 1
+        changed = git("diff", "--quiet", "origin/main", "--", "DisenchantFlips").returncode == 1
     except OSError:
         return None
     if not changed:
         return None
-    with open(os.path.join(ADDON, "EnchantHelper.toc")) as f:
+    with open(os.path.join(ADDON, "DisenchantFlips.toc")) as f:
         mine = toc_version(f.read())
     theirs = toc_version(base.stdout)
     if mine and theirs and mine <= theirs:
-        return ("VERSION CHECK FAILED: EnchantHelper/ differs from origin/main but the version is %s (main has %s). "
-                "Raise '## Version:' in EnchantHelper.toc and add a CHANGELOG.md entry (see CLAUDE.md)."
+        return ("VERSION CHECK FAILED: DisenchantFlips/ differs from origin/main but the version is %s (main has %s). "
+                "Raise '## Version:' in DisenchantFlips.toc and add a CHANGELOG.md entry (see CLAUDE.md)."
                 % (".".join(map(str, mine)), ".".join(map(str, theirs))))
     return None
 

@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  lines on item tooltips (loaded after Value.lua; see the .toc)
+	Disenchant Flips  -  lines on item tooltips (loaded after Value.lua; see the .toc)
 
 	On any weapon or armor that can be disenchanted (green, blue, purple):
 
@@ -14,14 +14,14 @@
 	caught, and said once in chat.
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
-local D = EH.Data
-local V = EH.Value
-local P = EH.Prices
+local DF = _G.DisenchantFlips
+local Core = DF.Core
+local D = DF.Data
+local V = DF.Value
+local P = DF.Prices
 
 local T = {}
-EH.Tooltip = T
+DF.Tooltip = T
 
 local LABEL = "|cff9d7bff%s|r"        -- the addon's colour, for the left side
 local GREY = "|cff9d9d9d%s|r"

@@ -1,23 +1,23 @@
 --[[
-	Enchant Helper  -  the minimap button (loaded last; see the .toc)
+	Disenchant Flips  -  the minimap button (loaded last; see the .toc)
 
-	* Left-click: the Enchant Helper window, open or closed. Right-click: the options (Options > AddOns > Enchant
+	* Left-click: the Disenchant Flips window, open or closed. Right-click: the options (Options > AddOns > Enchant
 	  Helper). Drag it around the edge of the minimap to move it; where it sits is kept.
-	* Shown to start with. The options' "Minimap button", the window's button or /eh minimap on|off hides it.
+	* Shown to start with. The options' "Minimap button", the window's button or /df minimap on|off hides it.
 	* The icon is the one the AddOns list shows for the addon (the .toc's IconTexture, Trade_Engraving).
 	* The layout is Item Sniper's (quick start, section 11; LibDBIcon's): 31x31, the dark disc and the icon centred, the
 	  ring 50x50 from the top left corner. It starts further round the edge than Item Sniper's (225 against 200
 	  degrees), so the two do not sit on each other when both are installed.
 
-	Saved: EnchantHelperDB.minimap = { show = true|false, angle = degrees around the minimap, 0 = east, 90 = north }.
+	Saved: DisenchantFlipsDB.minimap = { show = true|false, angle = degrees around the minimap, 0 = east, 90 = north }.
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
+local DF = _G.DisenchantFlips
+local Core = DF.Core
 local Print = Core.Print
 
 local MM = {}
-EH.Minimap = MM
+DF.Minimap = MM
 
 MM.ICON = "Interface\\Icons\\Trade_Engraving"
 
@@ -28,7 +28,7 @@ end
 
 if not Minimap then return end
 
-local btn = CreateFrame("Button", "EnchantHelperMinimapButton", Minimap)
+local btn = CreateFrame("Button", "DisenchantFlipsMinimapButton", Minimap)
 btn:SetSize(31, 31)
 btn:SetFrameStrata("MEDIUM")
 btn:SetFrameLevel(8)
@@ -75,15 +75,15 @@ end
 
 btn:SetScript("OnClick", function(_, mouse)
 	if mouse == "RightButton" then
-		EH.Options.open()
+		DF.Options.open()
 	else
-		EH.Window.toggle()
+		DF.Window.toggle()
 	end
 end)
 btn:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-	GameTooltip:SetText("Enchant Helper", 1, 1, 1)
-	GameTooltip:AddLine("Left-click: the Enchant Helper window.", 0.9, 0.9, 0.9)
+	GameTooltip:SetText("Disenchant Flips", 1, 1, 1)
+	GameTooltip:AddLine("Left-click: the Disenchant Flips window.", 0.9, 0.9, 0.9)
 	GameTooltip:AddLine("Right-click: options.", 0.9, 0.9, 0.9)
 	GameTooltip:AddLine("Drag: move it along the edge of the minimap.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
@@ -108,7 +108,7 @@ Core.onSet(function(key) if key == "minimap" then MM.refresh() end end)
 Core.on("PLAYER_LOGIN", MM.refresh)
 Core.on("PLAYER_ENTERING_WORLD", MM.refresh)
 
--- /eh minimap [on | off]
+-- /df minimap [on | off]
 Core.command("minimap", function(rest)
 	local a = (rest or ""):lower():match("^%s*(%S*)")
 	local m = DB()
@@ -116,8 +116,8 @@ Core.command("minimap", function(rest)
 	if a == "" then on = not m.show
 	elseif a == "on" or a == "show" then on = true
 	elseif a == "off" or a == "hide" then on = false
-	else Print("/eh minimap on|off (now %s)", m.show and "shown" or "hidden") return end
+	else Print("/df minimap on|off (now %s)", m.show and "shown" or "hidden") return end
 	Core.set("minimap", on)
 	Print(on and "The minimap button is shown: left-click for the window, right-click for the options, drag it along the edge to move it."
-		or "The minimap button is hidden. /eh minimap on, or the window or the options, shows it again.")
-end, "/eh minimap on|off: the minimap button")
+		or "The minimap button is hidden. /df minimap on, or the window or the options, shows it again.")
+end, "/df minimap on|off: the minimap button")

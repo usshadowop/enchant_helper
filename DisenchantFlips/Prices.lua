@@ -1,5 +1,5 @@
 --[[
-	Enchant Helper  -  the materials' prices, read live at the auction house (loaded after House.lua; see the .toc)
+	Disenchant Flips  -  the materials' prices, read live at the auction house (loaded after House.lua; see the .toc)
 
 	The owner's rule: live auction house data beats TradeSkillMaster's, which is always older. So while the auction house
 	is open, every material is read every 15 seconds: one C_AuctionHouse.SearchForItemKeys for all 24 (up to 100 keys
@@ -26,13 +26,13 @@
 	(an answer with none of the materials in it is not taken as ours).
 ]]
 
-local EH = _G.EnchantHelper
-local Core = EH.Core
+local DF = _G.DisenchantFlips
+local Core = DF.Core
 local Print = Core.Print
-local D = EH.Data
+local D = DF.Data
 
 local P = {}
-EH.Prices = P
+DF.Prices = P
 
 P.EVERY = 15     -- seconds between readings while the auction house is open
 P.GAP = 300      -- a longer gap between readings starts the warm-up again
@@ -53,14 +53,14 @@ function P.window() return tonumber(db().average) or 60 end
 -- the readings of a house: { [itemID] = { { t = time(), p = copper, q = listed }, ... } }
 function P.readings(house)
 	local all = db().prices
-	house = house or EH.House.current()
+	house = house or DF.House.current()
 	all[house] = all[house] or {}
 	return all[house]
 end
 
 -- note one reading (an answer at the auction house; tests)
 function P.note(itemID, price, qty, house)
-	house = house or EH.House.current()
+	house = house or DF.House.current()
 	local list = P.readings(house)
 	list[itemID] = list[itemID] or {}
 	local r = list[itemID]
@@ -82,7 +82,7 @@ end
 
 -- done?, seconds so far, seconds needed
 function P.warmState(house)
-	house = house or EH.House.current()
+	house = house or DF.House.current()
 	local w, t, need = Warm(house), now(), db().warmup or 180
 	if not w.since or not w.last or t - w.last > P.GAP then return need <= 0, 0, need end
 	local done = t - w.since
@@ -101,7 +101,7 @@ end
 
 -- price, kind ("live" / "last" / "tsm"), age in seconds (nil for TSM), readings it was made from
 function P.price(itemID, house)
-	house = house or EH.House.current()
+	house = house or DF.House.current()
 	local list = P.readings(house)[itemID]
 	local t, window = now(), P.window()
 	if list and #list > 0 then
@@ -140,7 +140,7 @@ local function Keys()
 end
 
 local function Send()
-	S.waiting = { at = GetTime(), house = EH.House.current() }
+	S.waiting = { at = GetTime(), house = DF.House.current() }
 	S.nextAt = GetTime() + P.EVERY
 	S.sent = (S.sent or 0) + 1
 	C_AuctionHouse.SearchForItemKeys(Keys(), SORTS)
@@ -223,25 +223,25 @@ function P.warmText(house)
 	return done and "done" or ("%d of %d s"):format(sofar, need)
 end
 
--- one line for /eh help: how many materials have a live price here, and the warm-up
+-- one line for /df help: how many materials have a live price here, and the warm-up
 function P.statusLine()
 	local live, last, tsm, none = P.counts()
 	local done, sofar, need = P.warmState()
 	return ("Materials at the %s: %d live, %d last read earlier, %d from TSM, %d with no price. Warm-up: %s."):format(
-		EH.House.name(), live, last, tsm, none, done and "done" or ("%d of %d s"):format(sofar, need))
+		DF.House.name(), live, last, tsm, none, done and "done" or ("%d of %d s"):format(sofar, need))
 end
 
--- /eh prices
+-- /df prices
 Core.command("prices", function()
-	Print("Material prices at the %s (%s; live: the average of the last %s):", EH.House.name(),
+	Print("Material prices at the %s (%s; live: the average of the last %s):", DF.House.name(),
 		S.open and "the auction house is open, reading every 15 s" or "read when the auction house is open", Core.duration(P.window()))
 	for _, id in ipairs(D.MAT_ORDER) do
 		local p, kind, age, n = P.price(id)
 		Print("  %s: %s%s", D.MATS[id], p and Core.money(p) or "no price", p and (" (" .. P.kindText(kind, age, n) .. ")") or "")
 	end
-end, "/eh prices: every material's price and where it comes from")
+end, "/df prices: every material's price and where it comes from")
 
--- /eh check: what the client calls each material's item ID (they come from Wowhead's Forever database)
+-- /df check: what the client calls each material's item ID (they come from Wowhead's Forever database)
 Core.command("check", function()
 	local wrong, unknown = 0, 0
 	for _, id in ipairs(D.MAT_ORDER) do
@@ -255,5 +255,5 @@ Core.command("check", function()
 		end
 	end
 	Print("Check: %d materials, %d named as expected, %d differ, %d not loaded yet%s.", #D.MAT_ORDER, #D.MAT_ORDER - wrong - unknown, wrong, unknown,
-		unknown > 0 and " (run /eh check again in a moment)" or "")
-end, "/eh check: compare each material's item ID with the name the client gives")
+		unknown > 0 and " (run /df check again in a moment)" or "")
+end, "/df check: compare each material's item ID with the name the client gives")
