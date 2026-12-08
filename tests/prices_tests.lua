@@ -54,7 +54,13 @@ check(sends() == 4 and p == 144 and n == 3, "1s 44c still: the 60c reading is mo
 W.ah.setCommodity(10940, { { unitPrice = 130, quantity = 200 } }) -- the market moves down a little
 W.run(15)
 p, kind, age, n = P.price(10940)
-check(p == math.floor((144 * 3 + 130) / 4 + 0.5) and n == 4, "a reading within 20% counts: the average follows the market")
+-- (the readings now: 63 s ago at 144, 48 s and 31 s ago at 144, 16 s ago the bait at 60, 1 s ago at 130)
+check(p == math.floor((144 * 2 + 130) / 3 + 0.5) and n == 3,
+	"the average of the last minute: a reading within 20% counts, the bait does not, nor one over a minute old (" .. tostring(p) .. ")")
+db.average = 300
+p, kind, age, n = P.price(10940)
+check(p == math.floor((144 * 3 + 130) / 4 + 0.5) and n == 4, "with the average set to 5 minutes, the oldest counts too (0.1.0's way)")
+db.average = 60
 
 print("== an answer that is not ours is left alone")
 W.run(14)
@@ -73,10 +79,13 @@ check(P.state.waiting == nil or P.state.waiting.at > GetTime() - 5, "a missing a
 print("== the auction house closes: no more requests")
 W.fire("AUCTION_HOUSE_CLOSED")
 local before = sends()
-W.run(60)
+W.run(30)
 check(sends() == before, "nothing is sent with it shut")
 p, kind = P.price(10940)
-check(kind == "live", "a minute later the price is still live (readings of the last 5 minutes)")
+check(kind == "live", "half a minute later the price is still live (readings of the last minute)")
+W.run(31)
+p, kind, age = P.price(10940)
+check(p == 130 and kind == "last" and age >= 60, "a minute after the last reading: that reading, with its age (" .. tostring(age) .. " s)")
 W.run(300)
 p, kind, age = P.price(10940)
 check(p == 130 and kind == "last" and age >= 300, "after 5 minutes: the last reading, with its age (" .. tostring(age) .. " s)")
@@ -121,10 +130,10 @@ W.run(330)
 W.fire("AUCTION_HOUSE_SHOW")
 W.run(1)
 done, sofar = P.warmState()
-check(not done and sofar <= 2, "more than 5 minutes away: it starts again")
+check(not done and sofar <= 2, "more than 5 minutes away: it starts again (the warm-up's gap is 5 minutes, whatever the price average)")
 W.fire("AUCTION_HOUSE_CLOSED")
 
-print("== /eh prices, /eh check, /eh")
+print("== /eh prices, /eh check, /eh help")
 W.chat = {}
 W.slash("prices")
 check(lastChat("Strange Dust: 1s 30c (live", true) ~= nil or lastChat("Strange Dust: ", true) ~= nil, "/eh prices lists Strange Dust")
@@ -141,5 +150,8 @@ W.slash("check")
 check(lastChat("11083: the client says Something Else, the addon expects Soul Dust", true) ~= nil and lastChat("1 differ", true) ~= nil, "a wrong ID is named")
 W.items[11083].name = "Soul Dust"
 W.chat = {}
-W.slash("")
-check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/eh value", true) ~= nil, "/eh says the state of things and lists the commands")
+W.slash("help")
+check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/eh value", true) ~= nil, "/eh help says the state of things and lists the commands")
+W.chat = {}
+W.slash("prices")
+check(lastChat("live: the average of the last 1 min", true) ~= nil, "/eh prices says how far back the live price reaches")

@@ -3,9 +3,51 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.1.0
+## 0.2.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**A window with every feature on a button, the options in the game's Options menu, a minimap button, and material
+prices averaged over 1 minute.** Still nothing is bought; the scanner comes next (0.3.0).
+
+- **The Enchant Helper window.** `/eh` (or a left-click on the minimap button) opens and closes it; Escape or the X
+  closes it; drag it to move it, and it opens where you left it. In it:
+  - **At the top, the state of things**, updated every second: which auction house and its cut, the margin, how many
+    materials have a live price, the price average, the warm-up, and whether the auction house is open.
+  - **Item value:** drop a weapon or armor piece on the slot (or click the slot holding one on the cursor; the item goes
+    back to its bag). It shows the disenchant value after the cut and the price to buy at, or that the vendor pays
+    more. Hover the slot for the item's tooltip with the addon's lines; click it for the whole working in chat;
+    right-click empties it.
+  - **Auction house cut:** Auto, Faction, Neutral (the same as `/eh ah`). The one in use stays lit.
+  - **Material prices**, **Check item IDs**, **Status and commands** (they write in chat, as `/eh prices`, `/eh check`
+    and `/eh help` do), **Options**, **Tooltip lines: on/off**, **Minimap button: shown/hidden**.
+- **Options > AddOns > Enchant Helper** (Esc > Options > AddOns): every setting as a slider or tick box, in sections:
+  Buying (margin, warm-up), Material prices (price average, bait guard), Auction house cut (your faction's, neutral),
+  Display (tooltip lines, minimap button), and a button that opens the window. The panel's Defaults button puts them
+  all back. `/eh options` opens it. A change made by a command shows on the panel at once.
+- **A minimap button** (the enchanting icon): left-click the window, right-click the options, drag it along the edge to
+  move it. It starts at a different spot from Item Sniper's, so the two do not overlap. `/eh minimap on|off`.
+- **Material prices: the average of the last minute** (was 5 minutes; your choice). A price follows the market faster
+  now; away from the auction house, a price older than a minute shows as "N min old" instead of "live". It is a setting
+  ("Price average", 15 s to 10 min; `/eh average <seconds>`). The warm-up still allows a 5-minute break, so a trip to the
+  mailbox does not restart it.
+- **`/eh` alone opens the window now.** What it used to print (the state of things and every command) is `/eh help`.
+
+Watch for:
+- The options panel under Esc > Options > AddOns: the sliders show their values ("20%", "1 min"), and moving one
+  changes the setting (`/eh help` shows the margin, for one).
+- Dropping an item on the window's slot: the item should go back to its bag, not stay on the cursor.
+- The minimap button's position next to other buttons.
+
+Not tested in the game: everything in this version (built and tested on the fake client only). The options panel uses
+the calls Forever's own client code documents (its settings readme, 1.60.1), but has not been opened in the game.
+
+Saved settings: three new ones, filled in by themselves: `average` (60), `minimap` (shown, where on the edge),
+`window` (where the window was left). Nothing old changed; 0.1.0 ignores them if you go back.
+
+## 0.1.0
+
+Build: `4a59977` ([zip](https://github.com/usshadowop/enchant_helper/archive/4a59977671029ca34da2420aa689565d1dd6e1f3.zip))
 
 **The first version: what weapons and armor are worth disenchanted, from the auction house's live prices.** Nothing is
 bought yet; that comes with 0.3.0 (see `docs/PLAN.md`).

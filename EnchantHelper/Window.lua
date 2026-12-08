@@ -1,0 +1,278 @@
+--[[
+	Enchant Helper  -  the window: every feature on a button (loaded after Options.lua; see the .toc)
+
+	/eh, or a left-click on the minimap button, opens and closes it; Escape or the X closes it; drag it by any free spot
+	to move it (where it was left is kept: EnchantHelperDB.window).
+
+	* At the top, the state of things, read again every second while it is shown: the auction house you are at and its
+	  cut, the margin, how many materials have a live price (an older one, TSM's, none), the price average, the
+	  warm-up, and whether the auction house is open (prices are only read then).
+	* Item value: drop a weapon or armor piece on the slot (or click the slot with one on the cursor). It says what the
+	  item is worth disenchanted after the cut and what to buy it at; hovering the slot shows the item's tooltip with
+	  the addon's lines; a click on the filled slot writes the whole working in chat (/eh value); a right-click empties
+	  it.
+	* Auction house cut: Auto (told from the zone), Faction, Neutral: which house's cut and prices the math uses
+	  (/eh ah). The one in use stays lit.
+	* Material prices (/eh prices), Check item IDs (/eh check), Status and commands (/eh help), Options (the game's
+	  Options > AddOns > Enchant Helper), Tooltip lines on / off (/eh tooltip), Minimap button shown / hidden
+	  (/eh minimap).
+
+	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
+]]
+
+local EH = _G.EnchantHelper
+local Core = EH.Core
+local P, V, H = EH.Prices, EH.Value, EH.House
+
+local Win = {}
+EH.Window = Win
+
+local WIDTH, PAD = 330, 12
+local BTN_W, BTN_H = 150, 22
+
+local frame = CreateFrame("Frame", "EnchantHelperFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+frame:SetSize(WIDTH, 330)
+frame:SetFrameStrata("HIGH")
+frame:SetToplevel(true)
+frame:SetMovable(true)
+frame:EnableMouse(true)
+frame:RegisterForDrag("LeftButton")
+frame:SetClampedToScreen(true)
+frame:Hide()
+if frame.SetBackdrop then
+	frame:SetBackdrop({
+		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true, tileSize = 16, edgeSize = 14,
+		insets = { left = 3, right = 3, top = 3, bottom = 3 },
+	})
+	frame:SetBackdropColor(0, 0, 0, 0.85)
+end
+frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+frame:SetScript("OnDragStop", function(self)
+	self:StopMovingOrSizing()
+	local point, _, relPoint, x, y = self:GetPoint()
+	local db = Core.db()
+	if db and point then db.window = { point = point, relPoint = relPoint, x = x, y = y } end
+end)
+if UISpecialFrames then table.insert(UISpecialFrames, "EnchantHelperFrame") end -- (Escape closes it)
+Win.frame = frame
+
+local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+title:SetPoint("TOPLEFT", PAD, -10)
+title:SetText("Enchant Helper")
+local versionText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+versionText:SetPoint("TOPRIGHT", -32, -12)
+versionText:SetTextColor(0.6, 0.6, 0.6)
+local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+close:SetPoint("TOPRIGHT", 2, 2)
+close:SetScript("OnClick", function() frame:Hide() end)
+Win.closeButton = close
+
+local function Heading(text, y)
+	local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	fs:SetPoint("TOPLEFT", PAD, y)
+	fs:SetText(text)
+	return fs
+end
+
+local function Tip(owner, heading, text)
+	owner:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(heading, 1, 1, 1)
+		GameTooltip:AddLine(text, 0.9, 0.9, 0.9, true)
+		GameTooltip:Show()
+	end)
+	owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+Win.buttons = {}
+local function Button(key, text, x, y, w, tip, onClick)
+	local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	b:SetSize(w or BTN_W, BTN_H)
+	b:SetPoint("TOPLEFT", x, y)
+	b:SetText(text)
+	b:SetScript("OnClick", function(self, mouse) onClick(self, mouse) end)
+	Tip(b, text, tip)
+	Win.buttons[key] = b
+	return b
+end
+
+-- the state of things ---------------------------------------------------------------
+local status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+status:SetPoint("TOPLEFT", PAD, -32)
+status:SetWidth(WIDTH - 2 * PAD)
+status:SetJustifyH("LEFT")
+status:SetJustifyV("TOP")
+Win.status = status
+
+function Win.statusText()
+	local db = Core.db()
+	local live, last, tsm, none = P.counts()
+	return table.concat({
+		("%s. Margin %s%%."):format(H.text(), tostring(db.margin)),
+		("Materials: %d live, %d older, %d from TSM, %d with no price."):format(live, last, tsm, none),
+		("Live price: the average of the last %s. Warm-up: %s."):format(Core.duration(P.window()), P.warmText()),
+		P.state.open and "|cff40ff40The auction house is open: prices are read every 15 s.|r"
+			or "|cff999999Prices are read while the auction house is open.|r",
+	}, "\n")
+end
+
+-- item value ----------------------------------------------------------------------------
+Heading("Item value", -100)
+local slot = CreateFrame("Button", "EnchantHelperItemSlot", frame)
+slot:SetSize(36, 36)
+slot:SetPoint("TOPLEFT", PAD, -118)
+slot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+local empty = slot:CreateTexture(nil, "BACKGROUND")
+empty:SetAllPoints(slot)
+empty:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+local icon = slot:CreateTexture(nil, "ARTWORK")
+icon:SetAllPoints(slot)
+icon:Hide()
+slot:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+Win.slot = slot
+
+local valueText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+valueText:SetPoint("TOPLEFT", slot, "TOPRIGHT", 8, 0)
+valueText:SetWidth(WIDTH - 2 * PAD - 44)
+valueText:SetJustifyH("LEFT")
+valueText:SetJustifyV("TOP")
+Win.valueLabel = valueText
+
+Win.HINT = "Drop a weapon or armor piece here to see what it is worth disenchanted."
+
+-- what the slot's item is worth, in a few lines
+function Win.valueText(item)
+	if not item then return Win.HINT end
+	local v, why = V.of(item)
+	local name = (C_Item.GetItemInfo(item)) or tostring(item)
+	if not v then
+		if why == "loading" then return name .. ": loading, a moment..." end
+		if type(why) == "string" and why:find("^no price") then why = why .. " yet (open the auction house)" end
+		return ("%s: %s."):format(name, tostring(why))
+	end
+	local lines = { v.link or v.name or name, ("Disenchant: %s after the %s%% cut (%s)."):format(Core.money(v.net), tostring(v.cut), V.sourceText(v)) }
+	if v.best == "vendor" then
+		lines[#lines + 1] = ("The vendor pays more: %s."):format(Core.money(v.vendor))
+	else
+		lines[#lines + 1] = ("Buy at or under %s (%s%% margin)."):format(Core.money(v.maxBuy), tostring(v.margin))
+	end
+	return table.concat(lines, "\n")
+end
+
+-- put an item in the slot (a link or an item ID), or empty it (nil)
+function Win.setItem(item)
+	if type(item) == "number" then item = "item:" .. item end
+	Win.item = item
+	if item then
+		local tex = C_Item.GetItemIconByID and C_Item.GetItemIconByID(item)
+		icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark") -- (an item the client has not loaded yet)
+		icon:Show()
+	else
+		icon:Hide()
+	end
+	Win.refresh()
+end
+
+-- an item on the cursor goes in the slot (and back to its bag)
+local function TakeCursor()
+	local kind, id, link = GetCursorInfo()
+	if kind ~= "item" then return false end
+	ClearCursor()
+	Win.setItem(link or id)
+	return true
+end
+
+slot:SetScript("OnReceiveDrag", function() TakeCursor() end)
+slot:SetScript("OnClick", function(_, mouse)
+	if mouse == "RightButton" then Win.setItem(nil) return end
+	if TakeCursor() then return end
+	if Win.item then Core.run("value", Win.item) end
+end)
+slot:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if Win.item then
+		GameTooltip:SetHyperlink(Win.item)
+	else
+		GameTooltip:SetText("Item value", 1, 1, 1)
+		GameTooltip:AddLine(Win.HINT .. " Click the filled slot for the working in chat; right-click empties it.", 0.9, 0.9, 0.9, true)
+	end
+	GameTooltip:Show()
+end)
+slot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+-- which auction house ---------------------------------------------------------------
+Heading("Auction house cut", -170)
+local AH_TIP = "Which auction house's cut and prices the math uses. Auto: told from the zone you are in (Booty Bay, Gadgetzan, Everlook: neutral). Faction or Neutral: set by hand until you log out."
+local MODE_W = math.floor((WIDTH - 2 * PAD - 2 * 6) / 3)
+for i, m in ipairs({ { "auto", "Auto" }, { "faction", "Faction" }, { "neutral", "Neutral" } }) do
+	Button(m[1], m[2], PAD + (i - 1) * (MODE_W + 6), -186, MODE_W, AH_TIP, function() H.set(m[1]); Win.refresh() end)
+end
+
+-- the rest --------------------------------------------------------------------------
+Heading("More", -218)
+local COL2 = PAD + BTN_W + 6
+Button("prices", "Material prices", PAD, -234, nil, "Every dust, essence and shard: its price at this auction house and where it comes from (live, read earlier, TSM). In chat; the same as /eh prices.",
+	function() Core.run("prices") end)
+Button("check", "Check item IDs", COL2, -234, nil, "Compares each material's item ID with the name your game gives it. It should say 24 named as expected. In chat; the same as /eh check.",
+	function() Core.run("check") end)
+Button("help", "Status and commands", PAD, -262, nil, "The state of things and every /eh command, in chat (/eh help).",
+	function() Core.status() end)
+Button("options", "Options", COL2, -262, nil, "Margin, warm-up, price average, bait guard, the auction houses' cuts, tooltip lines, minimap button: in the game's Options, under AddOns > Enchant Helper.",
+	function() EH.Options.open() end)
+Button("tooltip", "Tooltip lines", PAD, -290, nil, "The disenchant value and the price to buy at, on the tooltips of weapons and armor (/eh tooltip on|off).",
+	function() Core.set("tooltip", not Core.get("tooltip")) end)
+Button("minimap", "Minimap button", COL2, -290, nil, "The Enchant Helper button on the edge of the minimap (/eh minimap on|off).",
+	function() Core.set("minimap", not Core.get("minimap")) end)
+
+-- showing it ---------------------------------------------------------------------------
+function Win.refresh()
+	if not frame:IsShown() or not Core.db() then return end
+	versionText:SetText("v" .. Core.version())
+	status:SetText(Win.statusText())
+	valueText:SetText(Win.valueText(Win.item))
+	local mode = H.mode()
+	for _, m in ipairs({ "auto", "faction", "neutral" }) do
+		local b = Win.buttons[m]
+		b.selected = (m == mode)
+		if b.selected then b:LockHighlight() else b:UnlockHighlight() end
+	end
+	Win.buttons.tooltip:SetText("Tooltip lines: " .. (Core.get("tooltip") and "on" or "off"))
+	Win.buttons.minimap:SetText("Minimap button: " .. (Core.get("minimap") and "shown" or "hidden"))
+end
+
+local function Place()
+	local p = Core.db().window or {}
+	frame:ClearAllPoints()
+	if p.point then
+		frame:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
+	else
+		frame:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+	end
+end
+
+function Win.show()
+	if not Core.db() then return end
+	Place()
+	frame:Show()
+	if frame.Raise then frame:Raise() end
+	Win.refresh()
+end
+function Win.hide() frame:Hide() end
+function Win.toggle()
+	if frame:IsShown() then Win.hide() else Win.show() end
+end
+
+-- every second while shown: prices and the warm-up move
+frame:SetScript("OnUpdate", function(self, elapsed)
+	self.acc = (self.acc or 0) + (elapsed or 0)
+	if self.acc >= 1 then
+		self.acc = 0
+		Win.refresh()
+	end
+end)
+
+Core.onSet(function() Win.refresh() end)
+for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ZONE_CHANGED_NEW_AREA" }) do Core.on(e, function() Win.refresh() end) end
+Core.command("window", function() Win.toggle() end)

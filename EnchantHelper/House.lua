@@ -93,16 +93,26 @@ function H.text()
 	return ("%s (%s%% cut%s)"):format(H.name(), tostring(H.cut()), override and ", set by hand" or "")
 end
 
--- /eh ah [neutral | faction | auto]
-Core.command("ah", function(rest)
-	local word = (rest or ""):lower():match("^%s*(%S*)")
-	if word == "neutral" or word == "faction" then
-		override = word
+-- "auto" (told from where you are), or "neutral" / "faction" while set by hand
+function H.mode() return override or "auto" end
+
+-- set it (/eh ah, the window's buttons): "auto", "neutral" or "faction"; says so in chat
+function H.set(mode)
+	if mode == "neutral" or mode == "faction" then
+		override = mode
 		Print("Auction house: taken as the %s for this session (/eh ah auto: tell it from where you are).", H.text())
-	elseif word == "auto" then
+	elseif mode == "auto" then
 		override = nil
 		H.reset()
 		Print("Auction house: told from where you are again. Now: %s.", H.text())
+	end
+end
+
+-- /eh ah [neutral | faction | auto]
+Core.command("ah", function(rest)
+	local word = (rest or ""):lower():match("^%s*(%S*)")
+	if word == "neutral" or word == "faction" or word == "auto" then
+		H.set(word)
 	else
 		H.reset()
 		local w = H.where()

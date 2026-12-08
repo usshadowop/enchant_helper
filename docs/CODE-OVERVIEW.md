@@ -10,12 +10,15 @@ Loaded in this order (`EnchantHelper/EnchantHelper.toc`); every file hangs its p
 
 | File | What it does |
 |---|---|
-| `EnchantHelper.lua` | The core (`EH.Core`): saved settings and their defaults (`EH.DEFAULTS`), filled in at `ADDON_LOADED`; `Core.on(event, fn)` for events (any file adds its own); `Core.command(word, fn, help)` for `/eh <word>`; chat (`Core.Print`), money text (`Core.money`), ages (`Core.age`), the secret-value guard (`Core.IsSecret`). `/eh` alone prints the state of things and every command's help line. |
+| `EnchantHelper.lua` | The core (`EH.Core`): saved settings and their defaults (`EH.DEFAULTS`), filled in at `ADDON_LOADED` (a table default fills in its missing parts); **the settings the panel, the window and the commands share** (`Core.SETTINGS`: key, section, name, range, unit, step, tooltip), read with `Core.get`, changed with `Core.set(key, value, from)` (checks the range; tells every `Core.onSet` listener), shown with `Core.settingText`; `Core.on(event, fn)` for events (any file adds its own); `Core.command(word, fn, help)` for `/eh <word>`, `Core.run(word, rest)` to run one from a button; chat (`Core.Print`), money text (`Core.money`), ages (`Core.age`), lengths of time (`Core.duration`), the secret-value guard (`Core.IsSecret`). `/eh` alone opens the window; `/eh help` (`Core.status`) prints the state of things and every command's help line. |
 | `Data.lua` | The disenchant table (`EH.Data`): the 24 materials (`MATS`, `MAT_ORDER`), the 11 rows by required level with an item-level column for items with none (`ROWS`), the green armor and weapon splits (`GREEN`), the blue rule. `D.rowFor(minLevel, itemLevel)` picks the row; `D.outcomes(row, quality, class, itemLevel)` lists what an item gives (nil where the table has nothing: purples, blues under item level 20). Where each figure comes from is in the file's header. |
 | `House.lua` | Which auction house you are at (`EH.House`): `current()` gives "faction" or "neutral", told from the zone (Stranglethorn, Tanaris, Winterspring, or the subzones Booty Bay, Gadgetzan, Everlook: neutral); `cut()` the house's cut (settings `cutFaction` 5, `cutNeutral` 15). `/eh ah` shows it or sets it by hand for the session. |
-| `Prices.lua` | The materials' prices (`EH.Prices`). While the auction house is open, `P.update` (an `OnUpdate` frame shown only then) sends one `SearchForItemKeys` for all materials every 15 s when the gate is open; `P.onResults` reads the answer at `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (an answer naming none of the materials is someone else's and is left alone; one not here in 5 s is given up on). `P.note` keeps each reading per house. `P.price(itemID)` gives the price and where it came from: "live" (the last 5 minutes, baits left out by the guard), "last" (with its age), "tsm" (`DBMarket`), or nil. `P.warmState()`: the warm-up (buying waits for it from 0.3.0). `/eh prices`, `/eh check`. |
+| `Prices.lua` | The materials' prices (`EH.Prices`). While the auction house is open, `P.update` (an `OnUpdate` frame shown only then) sends one `SearchForItemKeys` for all materials every 15 s when the gate is open; `P.onResults` reads the answer at `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (an answer naming none of the materials is someone else's and is left alone; one not here in 5 s is given up on). `P.note` keeps each reading per house. `P.price(itemID)` gives the price and where it came from: "live" (the average of the last `average` seconds, 60 to start with, baits left out by the guard), "last" (with its age), "tsm" (`DBMarket`), or nil. `P.warmState()`: the warm-up (buying will wait for it); a gap of more than `P.GAP` (5 minutes) between readings restarts it. `P.counts()`, `P.warmText()`: for the window. `/eh prices`, `/eh check`. |
 | `Value.lua` | An item's disenchant value (`EH.Value`). `V.of(item)` gives `gross` (before the cut), `net` (after), `maxBuy` (net less the margin, or under the vendor price when the vendor pays more), `best` ("disenchant" or "vendor"), `kind` (the worst price source among its materials), and `parts` (each material's share); or nil and why. Items with no table row take TSM's `Destroy` (`source = "tsm"`). Asks the client for item data it has not loaded, at most once in 5 s per item. `/eh value`, `/eh margin`. |
 | `Tooltip.lua` | The tooltip lines (`EH.Tooltip`), added through `TooltipDataProcessor.AddTooltipPostCall` on item tooltips. `T.lines(item)` builds them from `V.of`; Shift adds each material. An error is caught and said once in chat, so a tooltip never breaks. `/eh tooltip on|off`. |
+| `Options.lua` | The options panel in the game's Options > AddOns (`EH.Options`), built at `ADDON_LOADED` with the client's own settings list (`Settings.RegisterVerticalLayoutCategory`, one `RegisterProxySetting` per `Core.SETTINGS` entry, `CreateSlider` / `CreateCheckbox`, section headers, a button that opens the window; the calls Forever's `Blizzard_ImplementationReadme.lua` gives). Each setting reads and writes through `Core.get` / `Core.set`; a slider's in-between value goes to the nearest step; a change made elsewhere is sent to the panel (`NotifyUpdate`). `O.open()` opens the game's options at it. `/eh options`. |
+| `Window.lua` | The window (`EH.Window`, frame `EnchantHelperFrame`): the state of things (read again every second while shown), the item value slot (an item dropped or clicked onto it from the cursor; hover: its tooltip; click: `/eh value`; right-click: empty), the auction house buttons (`House.set`), and a button per feature, each running the same code as its command (`Core.run`, `Core.set`). `Win.toggle()`, `show()`, `hide()`; Escape closes it (`UISpecialFrames`); where it was left is saved. |
+| `Minimap.lua` | The minimap button (`EH.Minimap`), Item Sniper's layout: left-click the window, right-click the options, drag to move. Shown or hidden by the `minimap` setting. `/eh minimap on|off`. |
 
 ## Saved data
 
@@ -23,7 +26,9 @@ One table, `EnchantHelperDB` (account-wide):
 
 | Key | What |
 |---|---|
-| `margin`, `warmup`, `guard`, `cutFaction`, `cutNeutral`, `tooltip` | Settings (see `EH.DEFAULTS`). |
+| `margin`, `warmup`, `average`, `guard`, `cutFaction`, `cutNeutral`, `tooltip` | Settings (see `EH.DEFAULTS` and `Core.SETTINGS`). `average` came in 0.2.0. |
+| `minimap` | The minimap button: `show` (true / false), `angle` (degrees round the minimap, 0 = east; 225 to start with). 0.2.0. |
+| `window` | Where the window was left: `point`, `relPoint`, `x`, `y` (empty: the middle of the screen). 0.2.0. |
 | `prices[house][itemID]` | A material's readings at a house ("faction" / "neutral"): `{ t = time(), p = lowest price, q = listed }`, the last 40. |
 | `warm[house]` | The warm-up: `since` (the start of the unbroken run of readings), `last` (the newest). |
 | `settingsVersion` | For migrations (1). |
@@ -41,9 +46,20 @@ not a weapon or armor of green, blue or purple quality: no value → `D.rowFor` 
 
 **The tooltip.** Hovering an item → the game fills `GameTooltip` → the post-call → `T.add` → `T.lines` → `V.of`.
 
+**A setting.** The options panel's slider or tick box, a window button or a command → `Core.set(key, value, from)`
+(range checked; `db[key]` or the setting's own `set`) → every `Core.onSet` listener: the options panel's `NotifyUpdate`
+(unless the panel made the change), the window's refresh, the minimap button's show / hide. The panel's Defaults
+button sets each to its `EH.DEFAULTS` value the same way.
+
+**The window.** `/eh`, the minimap button or the panel's button → `Win.show` → placed where it was left → refreshed
+every second while shown (`Win.statusText`, `Win.valueText` from `V.of`, the house buttons, the on / off labels).
+
 ## Tests
 
 `python3 tests/run.py` loads the addon into the fake client (`tests/wow_stub.lua`, Item Sniper's, additions marked
 "(EH)") and runs `tests/run_tests.lua` (loading, version and changelog, the owner's rules) and the feature files:
-`data_tests.lua` (the table, the houses), `prices_tests.lua` (readings, the gate, the bait guard, fallbacks, houses, the
-warm-up, the commands), `value_tests.lua` (values, the vendor floor, blues and purples, `/eh value`, the tooltip).
+`data_tests.lua` (the table, the houses), `prices_tests.lua` (readings, the gate, the bait guard, the 1-minute average,
+fallbacks, houses, the warm-up, the commands), `value_tests.lua` (values, the vendor floor, blues and purples,
+`/eh value`, the tooltip), `ui_tests.lua` (the shared settings and their commands, the options panel, the window and
+each of its buttons, the minimap button, settings saved by 0.1.0). The stub's (EH) settings panel follows Forever's
+`Blizzard_Settings_Shared`: proxy settings, the value-type check, sliders, tick boxes, headers, buttons, Defaults.

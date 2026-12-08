@@ -9,6 +9,8 @@
 	0.1.0: the disenchant table (Data.lua), which auction house you are at and its cut (House.lua), the materials' prices
 	read live at the auction house (Prices.lua), an item's disenchant value (Value.lua) and a line on item tooltips
 	(Tooltip.lua).
+	0.2.0: the Enchant Helper window with every feature on a button (Window.lua), the options panel under Options >
+	AddOns (Options.lua), the minimap button (Minimap.lua); the price average over 1 minute (the owner's choice).
 
 	The owner's rules, for every version: this is Forever, not Classic; never the whisper sound; live auction house data
 	beats TradeSkillMaster's, which only fills a gap.
@@ -26,11 +28,14 @@ EH.Core = Core
 -- ignores what it does not know.
 EH.DEFAULTS = {
 	margin = 20,      -- % under the disenchant value (after the cut) an item is worth buying at (the owner's choice)
-	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea; buying is 0.3.0)
-	guard = 20,       -- bait guard: a material reading more than this % under the median of the last 5 minutes is left out
+	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea; buying comes later)
+	average = 60,     -- seconds: a material's live price is the average of its readings this recent (the owner's choice, 0.2.0)
+	guard = 20,       -- bait guard: a material reading more than this % under the median of those readings is left out
 	cutFaction = 5,   -- your faction's auction house takes this % of a sale
 	cutNeutral = 15,  -- the neutral one (Booty Bay, Gadgetzan, Everlook) takes this %
 	tooltip = true,   -- the lines on item tooltips
+	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)
+	window = {},      -- where the window was left (Window.lua): point, relative point, x, y
 	prices = {},      -- material readings, per house (Prices.lua)
 	warm = {},        -- the warm-up, per house (Prices.lua)
 }
@@ -74,6 +79,14 @@ function Core.age(sec)
 	return ("%d days"):format(math.floor(sec / 86400 + 0.5))
 end
 
+-- a length of time in seconds as "45 s", "1 min", "1 min 30 s", "5 min"
+function Core.duration(sec)
+	sec = math.floor((tonumber(sec) or 0) + 0.5)
+	if sec < 60 then return sec .. " s" end
+	local m, s = math.floor(sec / 60), sec % 60
+	return s == 0 and (m .. " min") or ("%d min %d s"):format(m, s)
+end
+
 -- the game can hand out values an addon may pass on but not read (quick start, section 10)
 function Core.IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) and true or false end
 
@@ -97,7 +110,12 @@ Core.on("ADDON_LOADED", function(name)
 	EnchantHelperDB = EnchantHelperDB or {}
 	local db = EnchantHelperDB
 	for k, v in pairs(EH.DEFAULTS) do
-		if db[k] == nil then db[k] = type(v) == "table" and {} or v end
+		if type(v) == "table" then
+			if type(db[k]) ~= "table" then db[k] = {} end
+			for k2, v2 in pairs(v) do if db[k][k2] == nil then db[k][k2] = v2 end end
+		elseif db[k] == nil then
+			db[k] = v
+		end
 	end
 	db.settingsVersion = db.settingsVersion or 1
 	EH.loaded = true
@@ -110,47 +128,140 @@ function Core.afterLoad(fn)
 	table.insert(EH.onLoad, fn)
 end
 
+-- the settings ------------------------------------------------------------------------
+-- What the options panel (Options.lua), the window and the commands change, in the panel's order. A number has a
+-- range (what the panel's slider and a command accept), a unit and a step (the slider's). `get`/`set` for a setting
+-- kept somewhere other than db[key].
+Core.SETTINGS = {
+	{ key = "margin", section = "Buying", name = "Margin", unit = "%", min = 0, max = 95, step = 1,
+		tip = "How far under an item's disenchant value (after the auction house's cut) it is worth buying at. 20% to start with." },
+	{ key = "warmup", section = "Buying", name = "Warm-up", unit = "s", min = 0, max = 1800, step = 30,
+		tip = "How long the auction house's material prices must have been read, with no break of more than 5 minutes, before anything is bought (buying comes in a later version). 3 minutes to start with." },
+	{ key = "average", section = "Material prices", name = "Price average", unit = "s", min = 15, max = 600, step = 15,
+		tip = "A material's live price is the average of its readings this recent (one every 15 seconds while the auction house is open). When there are none that recent, the last price read counts, with its age. 1 minute to start with." },
+	{ key = "guard", section = "Material prices", name = "Bait guard", unit = "%", min = 0, max = 90, step = 5,
+		tip = "A reading more than this far under the middle of the others is left out of the average, so one cheap listing cannot pull a price down. 20% to start with." },
+	{ key = "cutFaction", section = "Auction house cut", name = "Your faction's auction house", unit = "%", min = 0, max = 50, step = 1,
+		tip = "What your faction's auction house keeps of a sale. Material prices are counted after it. 5% to start with." },
+	{ key = "cutNeutral", section = "Auction house cut", name = "Neutral auction house", unit = "%", min = 0, max = 50, step = 1,
+		tip = "What the neutral auction house (Booty Bay, Gadgetzan, Everlook) keeps of a sale. 15% to start with." },
+	{ key = "tooltip", section = "Display", name = "Tooltip lines", kind = "boolean",
+		tip = "The disenchant value and the price to buy at, on the tooltips of weapons and armor. Hold Shift to see each material." },
+	{ key = "minimap", section = "Display", name = "Minimap button", kind = "boolean",
+		get = function(db) return db.minimap.show and true or false end,
+		set = function(db, v) db.minimap.show = v end,
+		tip = "The Enchant Helper button on the edge of the minimap. Left-click: the window. Right-click: these options. Drag it to move it." },
+}
+local byKey = {}
+for _, s in ipairs(Core.SETTINGS) do
+	s.kind = s.kind or "number"
+	local d = EH.DEFAULTS[s.key]
+	s.default = type(d) == "table" and d.show or d
+	byKey[s.key] = s
+end
+function Core.setting(key) return byKey[key] end
+
+function Core.get(key)
+	local s, db = byKey[key], Core.db()
+	if s and s.get then return s.get(db) end
+	return db[key]
+end
+
+-- a setting's value as text: "20%", "1 min", "on"
+function Core.settingText(key, value)
+	local s = byKey[key]
+	if value == nil then value = Core.get(key) end
+	if s.kind == "boolean" then return value and "on" or "off" end
+	if s.unit == "s" then return Core.duration(value) end
+	return tostring(value) .. (s.unit or "")
+end
+
+-- told of every change: fn(key, value, from) (from: "options" when the options panel made it)
+local listeners = {}
+function Core.onSet(fn) listeners[#listeners + 1] = fn end
+
+-- change a setting: true, or false and why not (a number outside its range)
+function Core.set(key, value, from)
+	local s, db = byKey[key], Core.db()
+	if not s then return false, "no such setting" end
+	if s.kind == "boolean" then
+		value = value and true or false
+	else
+		value = tonumber(value)
+		if not value or value < s.min or value > s.max then
+			return false, ("%s: %s to %s."):format(s.name, Core.settingText(key, s.min), Core.settingText(key, s.max))
+		end
+	end
+	if s.set then s.set(db, value) else db[key] = value end
+	for _, fn in ipairs(listeners) do fn(key, value, from) end
+	return true
+end
+
 -- the slash command -------------------------------------------------------------
--- Core.command(word, fn, help): /eh <word> <rest> calls fn(rest); help is the line /eh prints for it
+-- Core.command(word, fn, help): /eh <word> <rest> calls fn(rest); help is the line /eh help prints for it
 local commands, helpLines = {}, {}
 function Core.command(word, fn, help)
 	commands[word] = fn
 	if help then helpLines[#helpLines + 1] = help end
 end
 
-local function Status()
+-- run a command as if typed (the window's buttons): Core.run("prices"), Core.run("value", link)
+function Core.run(word, rest)
+	local fn = commands[word]
+	if fn then fn(rest or "") end
+end
+
+-- the state of things and every command, in chat (/eh help; the window's "Status and commands")
+function Core.status()
 	local db = Core.db()
 	Print("version %s. %s. Margin %s%%.", Core.version(), EH.House and EH.House.text() or "?", tostring(db.margin))
 	if EH.Prices then Print("  %s", EH.Prices.statusLine()) end
 	for _, line in ipairs(helpLines) do Print("  %s", line) end
 end
+local Status = Core.status
 
+Core.command("help", function() Status() end, "/eh: the Enchant Helper window, open or closed. /eh help: this list")
 Core.command("version", function() Print("version %s", Core.version()) end)
+
+-- seconds, or minutes and seconds (2:30)
+local function Seconds(rest)
+	local m, s = (rest or ""):match("^%s*(%d+):(%d%d)%s*$")
+	if m then return tonumber(m) * 60 + tonumber(s) end
+	return tonumber((rest or ""):match("^%s*(%d+)%s*$"))
+end
 
 Core.command("margin", function(rest)
 	local db = Core.db()
 	local n = tonumber((rest or ""):match("^%s*(%d+%.?%d*)%s*%%?%s*$"))
-	if n and n >= 0 and n < 100 then
-		db.margin = n
+	local ok, why = false, nil
+	if n then ok, why = Core.set("margin", n) end
+	if ok then
 		Print("Margin: %s%%. An item is worth buying at %s%% of its disenchant value after the cut.", tostring(n), tostring(100 - n))
 	else
-		Print("Margin: %s%% (how far under the disenchant value an item is worth buying). /eh margin <0 to 99> changes it.", tostring(db.margin))
+		Print("Margin: %s%% (how far under the disenchant value an item is worth buying). /eh margin <0 to 95> changes it.", tostring(db.margin))
 	end
 end, "/eh margin <percent>: how far under the disenchant value to buy (20 to start with)")
 
 Core.command("warmup", function(rest)
-	local db = Core.db()
-	local m, s = (rest or ""):match("^%s*(%d+):(%d%d)%s*$")
-	local n = m and (tonumber(m) * 60 + tonumber(s)) or tonumber((rest or ""):match("^%s*(%d+)%s*$"))
-	if n then db.warmup = n end
-	Print("Warm-up: %d s of live material prices before anything is bought%s.", db.warmup, n and "" or " (/eh warmup <seconds> or <m:ss> changes it)")
+	local n = Seconds(rest)
+	local ok, why = false, nil
+	if n then ok, why = Core.set("warmup", n) end
+	if why then Print(why) end
+	Print("Warm-up: %s of live material prices before anything is bought%s.", Core.duration(Core.db().warmup), ok and "" or " (/eh warmup <seconds> or <m:ss> changes it)")
 end, "/eh warmup <seconds>: live readings needed before buying (180 to start with)")
 
+Core.command("average", function(rest)
+	local n = Seconds(rest)
+	local ok, why = false, nil
+	if n then ok, why = Core.set("average", n) end
+	if why then Print(why) end
+	Print("Price average: a material's live price is the average of its readings of the last %s%s.", Core.duration(Core.db().average), ok and "" or " (/eh average <seconds> or <m:ss> changes it)")
+end, "/eh average <seconds>: how far back a material's live price reaches (60 to start with)")
+
 Core.command("tooltip", function(rest)
-	local db = Core.db()
 	local w = (rest or ""):lower():match("^%s*(%S*)")
-	if w == "on" then db.tooltip = true elseif w == "off" then db.tooltip = false end
-	Print("Tooltip lines: %s.", db.tooltip and "on" or "off")
+	if w == "on" then Core.set("tooltip", true) elseif w == "off" then Core.set("tooltip", false) end
+	Print("Tooltip lines: %s.", Core.db().tooltip and "on" or "off")
 end, "/eh tooltip on|off: the disenchant lines on item tooltips")
 
 SLASH_ENCHANTHELPER1 = "/eh"
@@ -158,6 +269,9 @@ SLASH_ENCHANTHELPER2 = "/enchanthelper"
 SlashCmdList.ENCHANTHELPER = function(msg)
 	if not EH.loaded then return end
 	local word, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
-	local fn = commands[(word or ""):lower()]
-	if fn then fn(rest) else Status() end
+	word = (word or ""):lower()
+	local fn = commands[word]
+	if fn then fn(rest)
+	elseif word == "" and EH.Window then EH.Window.toggle()
+	else Status() end
 end

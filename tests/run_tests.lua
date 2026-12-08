@@ -82,6 +82,7 @@ local env = { W = W, check = check, lastChat = lastChat, EH = EH, addon = ADDON 
 assert(loadfile(HARNESS .. "/data_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/prices_tests.lua"))(env)
 assert(loadfile(HARNESS .. "/value_tests.lua"))(env)
+assert(loadfile(HARNESS .. "/ui_tests.lua"))(env)
 
 print(failures == 0 and "\nALL TESTS PASSED" or ("\n" .. failures .. " FAILURE(S)"))
 -- run by the lua5.1 program: the exit code says it; run through lupa: the value returned does

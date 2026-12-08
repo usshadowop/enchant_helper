@@ -3,8 +3,9 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.1.0 built (live material prices, disenchant values, the tooltip lines); the scanner (0.2.0) is next. The
-addon is `EnchantHelper` (folder, `.toc`, global table); its command is `/eh`.
+Status: 0.2.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+minimap button); the scanner (0.3.0) is next. The addon is `EnchantHelper` (folder, `.toc`, global table); its command
+is `/eh`.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
 `Gethe/wow-ui-source`, 1.60.1 (71139)), **[guides]** third-party Forever guides, general and not checked in the game,
@@ -71,10 +72,11 @@ TSM's Tooltip Settings can change that. TSM ships a Forever version (v4.15.10, N
 - **Buying waits** until the materials have a few minutes of readings (3 minutes to start with; a setting). Deals found
   in the meantime are listed but greyed out, priced from what is known so far.
 - **Readings are saved per house** between visits.
-  - A reading older than 5 minutes does not count toward the warm-up, as in Item Sniper's AvgMinListed.
+  - A gap of more than 5 minutes between readings starts the warm-up again, as in Item Sniper's AvgMinListed.
   - A quick trip to the mailbox does not start it again.
 - **Each material's price, first that exists:**
-  1. AvgMinListed over this visit's readings, with Item Sniper's bait guard, so one odd listing cannot move it.
+  1. The average of the last minute's readings (a setting, "Price average"; the owner's choice, 0.2.0: 0.1.0 used 5
+     minutes), with Item Sniper's bait guard, so one odd listing cannot move it.
   2. The last live reading, with its age.
   3. TSM's `DBMarket`, marked as TSM's. For a material nobody has listed, for one.
   4. None: an item that needs it gets no disenchant value and is not bought.
@@ -189,14 +191,16 @@ Enchant Helper runs on its own, so it may get its own posting later; until then 
 ## 7. Building it, version by version
 
 Each step is its own version (`## Version:`, `CHANGELOG.md`), with tests on the fake client copied from Item Sniper.
+The numbers after the newest built one move up when something is added in between.
 
 | Version | What |
 |---|---|
 | 0.1.0 (built) | Skeleton (`.toc`, core, saved settings, `/eh`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/eh value <item>`. |
-| 0.2.0 | The scanner and a **Deals** window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
-| 0.3.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
-| 0.4.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
-| 0.5.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band; settings window; minimap button. |
+| 0.2.0 (built) | The owner's asks: **the Enchant Helper window**, every feature on a button (an item's value by dropping it on a slot, material prices, the item ID check, which house counts, tooltip lines, minimap button); **an options panel** in the game's Options > AddOns (every setting as a slider or tick box); a **minimap button**; the material price average over **1 minute** (a setting). |
+| 0.3.0 | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
+| 0.4.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
+| 0.5.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
+| 0.6.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
 | later | Using measured tables by default; posting the materials. |
 
 ## 8. Repository setup (from the quick start)
@@ -232,3 +236,7 @@ Small tests before building on them:
   `Destroy` until measured results exist (the sources give no counts or disagree).
 - **Item Sniper:** Enchant Helper is a separate addon that runs by itself, not at the same time.
 - **Which house:** both. The math uses the house you are at: its cut (5% or 15%) and its own material readings.
+- **Price average** (Dec 8, 2026): a material's live price is the average of the last **1 minute** of readings, not 5
+  (a setting). The warm-up's 5-minute gap stays, so a trip to the mailbox does not restart it.
+- **The window and the options** (Dec 8, 2026): a window with every feature as a button, and the settings in the
+  game's Options > AddOns menu. Both came in 0.2.0, with the minimap button, ahead of the scanner.

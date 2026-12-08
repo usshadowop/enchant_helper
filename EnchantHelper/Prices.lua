@@ -9,15 +9,17 @@
 	The readings are saved per house (House.lua: your faction's, the neutral one), the last 40 of each material.
 
 	A material's price, the first of these that exists (Prices.price):
-	1. "live": the average of the house's readings of the last 5 minutes, leaving out baits: a reading more than the
-	   bait guard (20%) under the median of those readings. One cheap listing cannot move it (Item Sniper's AvgMinListed
-	   does the same).
+	1. "live": the average of the house's readings of the last minute (the setting `average`, 60 s: the owner's choice in
+	   0.2.0; 0.1.0 used 5 minutes), leaving out baits: a reading more than the bait guard (20%) under the median of
+	   those readings. One cheap listing cannot move it (Item Sniper's AvgMinListed does the same).
 	2. "last": the newest reading of that house, however old; its age goes with it.
 	3. "tsm": TradeSkillMaster's DBMarket, for a material never read here (nobody had it listed, or never at this house).
 	4. nil: no price; an item that needs it gets no disenchant value.
 
-	The warm-up (the owner's idea): buying (0.3.0) waits until a house has had readings for `warmup` seconds (180) in a
-	row. A gap of more than 5 minutes between readings starts it again; a quick trip to the mailbox does not.
+	The warm-up (the owner's idea): buying (a later version) waits until a house has had readings for `warmup` seconds
+	(180) in a row. A gap of more than 5 minutes between readings (P.GAP) starts it again; a quick trip to the mailbox
+	does not. The gap is its own figure, not the price average: with the average at a minute, every trip to the mailbox
+	would start the warm-up again.
 
 	Not checked in the game yet: that one SearchForItemKeys with level-0 keys answers every material (Item Sniper's
 	market scan reads commodities this way), and that nothing else on the auction house fires the same event first
@@ -33,7 +35,7 @@ local P = {}
 EH.Prices = P
 
 P.EVERY = 15     -- seconds between readings while the auction house is open
-P.WINDOW = 300   -- readings this recent make the live price; a longer gap restarts the warm-up
+P.GAP = 300      -- a longer gap between readings starts the warm-up again
 P.TIMEOUT = 5    -- an answer not here by then is given up on
 P.KEEP = 40      -- readings kept per material and house
 
@@ -44,6 +46,9 @@ P.state = S
 
 local function db() return Core.db() end
 local function now() return time() end
+
+-- seconds: readings this recent make the live price (the setting `average`)
+function P.window() return tonumber(db().average) or 60 end
 
 -- the readings of a house: { [itemID] = { { t = time(), p = copper, q = listed }, ... } }
 function P.readings(house)
@@ -71,7 +76,7 @@ local function Warm(house)
 end
 local function AnswerArrived(house)
 	local w, t = Warm(house), now()
-	if not w.last or t - w.last > P.WINDOW then w.since = t end
+	if not w.last or t - w.last > P.GAP then w.since = t end
 	w.last = t
 end
 
@@ -79,7 +84,7 @@ end
 function P.warmState(house)
 	house = house or EH.House.current()
 	local w, t, need = Warm(house), now(), db().warmup or 180
-	if not w.since or not w.last or t - w.last > P.WINDOW then return need <= 0, 0, need end
+	if not w.since or not w.last or t - w.last > P.GAP then return need <= 0, 0, need end
 	local done = t - w.since
 	return done >= need, done, need
 end
@@ -98,11 +103,11 @@ end
 function P.price(itemID, house)
 	house = house or EH.House.current()
 	local list = P.readings(house)[itemID]
-	local t = now()
+	local t, window = now(), P.window()
 	if list and #list > 0 then
 		local recent = {}
 		for _, r in ipairs(list) do
-			if t - r.t <= P.WINDOW then recent[#recent + 1] = r.p end
+			if t - r.t <= window then recent[#recent + 1] = r.p end
 		end
 		local newest = list[#list]
 		if #recent > 0 then
@@ -202,13 +207,25 @@ function P.kindText(kind, age, n)
 	return KIND[kind] or "?"
 end
 
--- one line for /eh: how many materials have a live price here, and the warm-up
-function P.statusLine()
+-- how many materials have a live price here, an older one, TSM's, none
+function P.counts()
 	local live, last, tsm, none = 0, 0, 0, 0
 	for _, id in ipairs(D.MAT_ORDER) do
 		local _, kind = P.price(id)
 		if kind == "live" then live = live + 1 elseif kind == "last" then last = last + 1 elseif kind == "tsm" then tsm = tsm + 1 else none = none + 1 end
 	end
+	return live, last, tsm, none
+end
+
+-- the warm-up in a few words: "done", "40 of 180 s"
+function P.warmText(house)
+	local done, sofar, need = P.warmState(house)
+	return done and "done" or ("%d of %d s"):format(sofar, need)
+end
+
+-- one line for /eh help: how many materials have a live price here, and the warm-up
+function P.statusLine()
+	local live, last, tsm, none = P.counts()
 	local done, sofar, need = P.warmState()
 	return ("Materials at the %s: %d live, %d last read earlier, %d from TSM, %d with no price. Warm-up: %s."):format(
 		EH.House.name(), live, last, tsm, none, done and "done" or ("%d of %d s"):format(sofar, need))
@@ -216,7 +233,8 @@ end
 
 -- /eh prices
 Core.command("prices", function()
-	Print("Material prices at the %s (%s):", EH.House.name(), S.open and "the auction house is open, reading every 15 s" or "read when the auction house is open")
+	Print("Material prices at the %s (%s; live: the average of the last %s):", EH.House.name(),
+		S.open and "the auction house is open, reading every 15 s" or "read when the auction house is open", Core.duration(P.window()))
 	for _, id in ipairs(D.MAT_ORDER) do
 		local p, kind, age, n = P.price(id)
 		Print("  %s: %s%s", D.MATS[id], p and Core.money(p) or "no price", p and (" (" .. P.kindText(kind, age, n) .. ")") or "")

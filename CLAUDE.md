@@ -37,8 +37,8 @@ to your session branch:
 Never force-push `main` and never merge over someone else's commits. If the push to `main` is rejected, another chat
 moved it in the meantime: start again from step 1.
 
-(At 0.1.0 there is no `main` yet: the work is on `claude/enchanting-addon-quickstart-ppo2fk`. Until the owner has `main`
-made from it, ask before pushing to any branch but your own.)
+(There is no `main` yet: the work is on `claude/enchanting-addon-quickstart-ppo2fk`. Until the owner has `main` made
+from it, ask before pushing to any branch but your own.)
 
 ## Versions and changelog
 

@@ -2,7 +2,7 @@
 ## Title: Enchant Helper
 ## Notes: Disenchant values from live auction house prices; finds weapons and armor worth more disenchanted than they cost.
 ## Author: usshadowop
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: EnchantHelperDB
 ## IconTexture: Interface\Icons\Trade_Engraving
 
@@ -12,3 +12,6 @@ House.lua
 Prices.lua
 Value.lua
 Tooltip.lua
+Options.lua
+Window.lua
+Minimap.lua

@@ -257,6 +257,70 @@ function W.showItemTooltip(id, tooltip)
 	return W.tooltipLines
 end
 
+-- (EH) GameTooltip:SetHyperlink(link) on an item fills the tooltip and runs the item post-calls, as the game does
+GameTooltip.SetHyperlink = function(self, link) W.tooltipLink = link; W.showItemTooltip(W.itemIDOf(link), self) end
+
+-- (EH) The game's options panel, as the forever branch has it (Blizzard_Settings_Shared, 1.60.1; its
+-- Blizzard_ImplementationReadme.lua): a vertical list per category, proxy settings read and written through the
+-- addon's get / set, sliders, tick boxes, section headers and buttons added to the category's layout in order.
+-- W.settings.byVar[variable] is each setting; W.settingsDefaults(category) is the panel's Defaults button;
+-- W.settings.opened lists what Settings.OpenToCategory was asked to open.
+W.settings = { categories = {}, addOn = {}, byVar = {}, opened = {} }
+Settings = { VarType = { Boolean = "boolean", String = "string", Number = "number" }, Default = { True = true, False = false } }
+function Settings.RegisterVerticalLayoutCategory(name)
+	local layout = { initializers = {} }
+	function layout:AddInitializer(i) self.initializers[#self.initializers + 1] = i end
+	local c = { name = name, ID = 1000 + #W.settings.categories, layout = layout }
+	function c:GetID() return self.ID end
+	function c:GetName() return self.name end
+	W.settings.categories[#W.settings.categories + 1] = c
+	return c, layout
+end
+function Settings.RegisterAddOnCategory(c) W.settings.addOn[#W.settings.addOn + 1] = c end
+function Settings.OpenToCategory(id) W.settings.opened[#W.settings.opened + 1] = id end
+function Settings.RegisterProxySetting(category, variable, varType, name, default, get, set)
+	assert(not W.settings.byVar[variable], "a setting variable registered twice: " .. tostring(variable))
+	local st = { category = category, variable = variable, varType = varType, name = name, default = default, get = get, set = set, notified = 0 }
+	function st:GetValue() return self.get() end
+	-- (as SettingMixin:ApplyValue: the value must be of the setting's type; an unchanged value is not written)
+	function st:SetValue(v)
+		if type(v) ~= self.varType then error(("SetValue '%s' requires '%s' type, not '%s' type."):format(self.name, self.varType, type(v))) end
+		if self.get() ~= v then self.set(v) end
+	end
+	function st:SetValueToDefault() if self.default ~= nil then self:SetValue(self.default) end end
+	function st:GetDefaultValue() return self.default end
+	function st:GetName() return self.name end
+	function st:GetVariable() return self.variable end
+	function st:GetVariableType() return self.varType end
+	function st:NotifyUpdate() self.notified = self.notified + 1 end
+	W.settings.byVar[variable] = st
+	return st
+end
+function Settings.CreateSliderOptions(minValue, maxValue, rate)
+	local o = { minValue = minValue or 0, maxValue = maxValue or 1, steps = rate and (maxValue - minValue) / rate or 100 }
+	function o:SetLabelFormatter(labelType, fn) self.formatters = self.formatters or {}; self.formatters[labelType] = fn end
+	return o
+end
+local function AddToLayout(category, i) category.layout:AddInitializer(i); return i end
+function Settings.CreateSlider(category, setting, options, tooltip)
+	assert(setting:GetVariableType() == "number" and options ~= nil, "a slider needs a number setting and options")
+	return AddToLayout(category, { kind = "slider", setting = setting, options = options, tooltip = tooltip })
+end
+function Settings.CreateCheckbox(category, setting, tooltip)
+	assert(setting:GetVariableType() == "boolean", "a tick box needs a boolean setting")
+	return AddToLayout(category, { kind = "checkbox", setting = setting, tooltip = tooltip })
+end
+function CreateSettingsListSectionHeaderInitializer(name, tooltip) return { kind = "header", name = name, tooltip = tooltip } end
+function CreateSettingsButtonInitializer(name, buttonText, buttonClick, tooltip, addSearchTags)
+	assert(addSearchTags ~= nil, "CreateSettingsButtonInitializer asserts addSearchTags is given")
+	return { kind = "button", name = name, text = buttonText, click = buttonClick, tooltip = tooltip }
+end
+MinimalSliderWithSteppersMixin = { Label = { Left = 1, Right = 2, Top = 3, Min = 4, Max = 5 } }
+function W.settingsDefaults(category)
+	for _, i in ipairs(category.layout.initializers) do if i.setting then i.setting:SetValueToDefault() end end
+end
+UISpecialFrames = {}
+
 -- (EH) TradeSkillMaster: W.tsm[source][itemID] = copper. TSM_API.GetCustomPriceValue(source, "i:<id>") answers from it,
 -- or nil and a reason, as TSM does. W.noTSM = true: TSM is not loaded.
 W.tsm = {}
@@ -446,6 +510,11 @@ function W.press(fn) -- simulate a hardware event
 	W.hw = false
 end
 function W.slash(msg) SlashCmdList.ENCHANTHELPER(msg) end
+-- (EH) a mouse click on a button: its OnClick, inside a hardware event ("LeftButton" unless named)
+function W.click(btn, mouse)
+	assert(btn and btn._scripts.OnClick, "a button with an OnClick")
+	W.press(function() btn._scripts.OnClick(btn, mouse or "LeftButton") end)
+end
 
 -- items ---------------------------------------------------------------------
 W.items = {
