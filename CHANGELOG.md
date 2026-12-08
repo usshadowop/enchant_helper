@@ -3,9 +3,35 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.7.0
+## 0.8.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Your ask: no buying until the first average scan is done, a "Warming up" countdown at the top of the window that
+turns to "Live", and beside it how long ago the last average scan finished.** Saved settings did not change.
+
+- **Buying waits for the first average scan.** On top of the Warm-up setting, nothing is bought (by the key, the
+  button, a row's click or the right-click menu) until the first average scan of this visit is done. With a 1 minute
+  scan every 5 minutes that is when the first scan's last reading is in; with the scans running into each other (the
+  "always" setting) it is once the readings have run for the scan length (1 minute to start with). Leaving the
+  auction house for more than 5 minutes, or a `/reload`, means a new first scan.
+- **The top of the window**, after "Disenchant Flips": "Warming up 2:45" in orange, counting down to when buying may
+  start (whichever comes last, the Warm-up or the first scan), then "Live" in green; "Not live" in grey with the
+  auction house shut. Beside it, in small grey: "last scan 3 min ago" (with pauses between scans), "first scan
+  running", or "last reading 9 s ago" (with the scans running into each other, there is no "last scan").
+- The countdown also shows wherever the warm-up was given as "40 of 180 s": the state line ("Warm-up: 2:45 left"),
+  the greyed-out deals and what a press says ("the warm-up is not done (0:47 left, the first average scan)").
+
+What to watch for: your Warm-up is 3 minutes, so buying still starts 3 minutes after you open the auction house even
+though the first scan is done after 1. If you want buying to start the moment the first scan ends, set Warm-up to
+0 or 1 minute (Options, or `/df warmup 60`). The words beside "Live" stop short of the version number; if they are
+ever cut off with "...", tell me.
+
+Not tested in the game: all of it. Built and checked on the test client only (633 checks).
+
+## 0.7.0
+
+Build: `1eba135` ([zip](https://github.com/usshadowop/enchant_helper/archive/1eba135b7120c0ccbe000aade7fb067e4177d84f.zip))
 
 **Your three asks: a right-click menu, taking items off the Ignore list, the value math in the window's tooltips, and
 average scans of the materials.** Saved settings did not change: `average` and `matsEvery` keep their values and

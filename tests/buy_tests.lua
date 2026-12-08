@@ -42,6 +42,7 @@ DF.House.reset()
 db.prices, db.warm, db.bought = {}, {}, {}
 for _, s in ipairs(Core.SETTINGS) do Core.set(s.key, s.default) end
 Core.set("warmup", 30)
+Core.set("average", 30) -- (0.8.0: buying also waits for the first average scan, this long)
 Sc.state.keys, Sc.state.deals = {}, {}
 Sc.forget()
 W.money = 100000 -- 10 gold
@@ -101,9 +102,12 @@ check(B.why(Sc.list()[1]):find("the warm-up is not done", 1, true) ~= nil, "ever
 Win.show()
 W.run(1)
 check(Win.dealRows[1].grey == true and Win.buyButton:GetText() == "Nothing to buy", "the window: rows greyed out, the button says Nothing to buy")
-check(strip(Win.nextLabel:GetText()):find("^Nothing to buy: the warm%-up is not done %(%d+ of 30 s%)%.$") ~= nil, "and why: " .. strip(Win.nextLabel:GetText()))
+check(strip(Win.nextLabel:GetText()):find("^Nothing to buy: the warm%-up is not done %(0:%d%d left, the first average scan%)%.$") ~= nil, "and why: " .. strip(Win.nextLabel:GetText()))
+check(Win.liveLabel.state == "warming" and Win.liveLabel:GetText():find("^Warming up 0:%d%d$") ~= nil, "the top of the window: " .. tostring(Win.liveLabel:GetText()))
+check(Win.agoLabel:GetText():find("^last reading %d+ s ago$") ~= nil, "beside it: " .. tostring(Win.agoLabel:GetText()))
 W.run(25)
 check(P.warmState(), "the warm-up is done")
+check(Win.liveLabel.state == "live" and Win.liveLabel:GetText() == "Live", "the top of the window: Live")
 
 print("== a press buys the best deal that may be bought")
 local list = Sc.list()

@@ -135,14 +135,77 @@ local function AnswerArrived(house)
 	if S.burst and S.burst.house == house then S.burst.n, S.burst.lastAt = (S.burst.n or 0) + 1, t end
 end
 
--- done?, seconds so far, seconds needed. Done takes the time and two readings at least (with readings far apart, one
--- reading would otherwise be the whole warm-up, and the bait guard needs others to compare with).
+-- Seconds until the first average scan of this run of readings is done (0: done), 0.8.0, the owner's ask: "don't allow
+-- buying until the initial average scan is done". With the scans running into each other, the run must have lasted
+-- the average's length; with pauses, a scan must have finished since the run began (S.done, after its last answer).
+local function ScanLeft(house, w, t)
+	local avg = P.window()
+	if not w.since or Broken(w, t) then
+		if P.bursting() and S.burst and S.burst.house == house and not S.burst.closed and S.open then
+			return math.max(1, S.burst.startT + avg - GetTime())
+		end
+		return avg
+	end
+	if not P.bursting() then return math.max(0, avg - (t - w.since)) end
+	local d = S.done and S.done[house]
+	if d and d.to >= w.since then return 0 end
+	local b = S.burst
+	if b and b.house == house and not b.closed then
+		return math.max(1, b.startT + avg - GetTime()) -- (1 s at least: the last answer is still to come)
+	end
+	return math.max(0, (S.nextAt or 0) - GetTime()) + avg
+end
+
+-- done?, seconds so far, seconds needed, seconds left. Done takes the warm-up's time (`warmup`), the first average scan
+-- (0.8.0) and two readings at least (with readings far apart, one reading would otherwise be the whole warm-up, and the
+-- bait guard needs others to compare with).
 function P.warmState(house)
 	house = house or DF.House.current()
 	local w, t, need = Warm(house), now(), db().warmup or 180
-	if not w.since or Broken(w, t) then return need <= 0, 0, need end
+	local scan = ScanLeft(house, w, t)
+	if not w.since or Broken(w, t) then return false, 0, need, math.max(need, scan) end
 	local done = t - w.since
-	return done >= need and (need <= 0 or (w.n or 2) >= 2), done, need
+	local left = math.max(need - done, scan, 0)
+	return left <= 0 and (need <= 0 or (w.n or 2) >= 2), done, need, left
+end
+
+-- seconds the warm-up still has to run (0: done), and whether the first average scan is what it waits for
+function P.warmLeft(house)
+	house = house or DF.House.current()
+	local ok, done, need, left = P.warmState(house)
+	if ok then return 0, false end
+	local w, t = Warm(house), now()
+	return math.max(1, left), ScanLeft(house, w, t) >= math.max(0, need - done)
+end
+
+-- a time left as m:ss ("2:45", "0:09")
+function P.clock(sec)
+	sec = math.max(0, math.ceil(sec))
+	return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
+end
+
+-- the state at the top of the window (0.8.0, the owner's ask): "Warming up 2:45" or "Live", and the time since the last
+-- average scan finished ("last scan 3 min ago"; with no pauses, the last reading). state: "closed" / "warming" / "live".
+function P.liveState(house)
+	house = house or DF.House.current()
+	local state, text
+	if not S.open then
+		state, text = "closed", "Not live"
+	else
+		local left = P.warmLeft(house)
+		if left > 0 then state, text = "warming", "Warming up " .. P.clock(left)
+		else state, text = "live", "Live" end
+	end
+	local ago
+	if P.bursting() then
+		local a = P.lastScan(house)
+		if a then ago = ("last scan %s ago"):format(Core.age(a))
+		elseif S.open and S.burst and not S.burst.closed then ago = "first scan running" end
+	else
+		local w = Warm(house)
+		if w.last then ago = ("last reading %s ago"):format(Core.age(now() - w.last)) end
+	end
+	return state, text, ago
 end
 
 local function Median(values)
@@ -388,16 +451,17 @@ end
 
 -- the warm-up in a few words: "done", "40 of 180 s"
 function P.warmText(house)
-	local done, sofar, need = P.warmState(house)
-	return done and "done" or ("%d of %d s"):format(sofar, need)
+	local done = P.warmState(house)
+	if done then return "done" end
+	local left, scan = P.warmLeft(house)
+	return ("%s left%s"):format(P.clock(left), scan and ", the first average scan" or "")
 end
 
 -- one line for /df help: how many materials have a live price here, and the warm-up
 function P.statusLine()
 	local live, last, tsm, none = P.counts()
-	local done, sofar, need = P.warmState()
 	return ("Materials at the %s: %d live, %d last read earlier, %d from TSM, %d with no price. Warm-up: %s."):format(
-		DF.House.name(), live, last, tsm, none, done and "done" or ("%d of %d s"):format(sofar, need))
+		DF.House.name(), live, last, tsm, none, P.warmText())
 end
 
 -- /df prices

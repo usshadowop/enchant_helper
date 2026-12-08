@@ -2,8 +2,8 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.7.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
-0.6.0 and 0.7.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
+Written Dec 8, 2026, at **0.8.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+0.6.0, 0.7.0 and 0.8.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this, then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
@@ -23,7 +23,30 @@ press, click or mouse-wheel tick (quick start, section 3), and Disenchant is a s
 "automatic" means: the addon searches and prices everything by itself, and each purchase and each disenchant is one
 press, as in Item Sniper.
 
-## For Fable: review 0.7.0, then 0.6.0
+## For Fable: review 0.8.0, then 0.7.0, then 0.6.0
+
+### 0.8.0 (the owner's ask: no buying before the first average scan; "Warming up" / "Live" at the top)
+
+Checked only on the test client (633 checks); no second read by another agent yet. What to read:
+
+1. **`Prices.lua`, `ScanLeft` and `P.warmState`.** Buying now needs the `warmup` time *and* the first average scan of
+   the current run of readings (`warm[house].since`). With no pauses (`not P.bursting()`): the run must have lasted
+   `average` seconds. With pauses: `S.done[house].to >= w.since` (a scan finished inside this run), else the running
+   scan's `startT + average`, else the next scan's start plus `average`. `S.done` is not saved, so after a `/reload`
+   the next scan has to finish first (by design: the owner asked for a first scan). Worth checking: a run broken and
+   restarted while `S.done` holds a scan from before the break (the `>= w.since` test should refuse it); the rounding
+   in `P.warmLeft` (`math.max(1, left)` so the label never reads 0:00 while still warming).
+2. **`P.liveState`** and **`Window.lua` `ShowLive`**: the labels beside the title. `agoText` is anchored both to the
+   state's right and to the version's left so it cuts off with "..." rather than run over the version; the widths are
+   not checked in the game.
+3. **Tests:** `menu_tests.lua` ("0.8.0: no buying until ..."), `buy_tests.lua` (the labels, no pauses). Three test files
+   now set `average` to 30 or wait past 60 s, since buying needs the first scan.
+
+**Builder's choices to confirm with the owner:** the Warm-up setting still applies on top (his is 180 s, so buying
+starts 3 minutes in; 0 or 60 makes it start with the first scan); "Not live" when the auction house is shut; with no
+pauses the label reads "last reading ... ago".
+
+### 0.7.0
 
 The owner asked for notes for Fable to review. 0.7.0 came the same day as 0.6.0, built on it, checked only on the test
 client (621 checks); a second read by another agent found six things (the warm-up broken while waiting for a far
@@ -119,7 +142,7 @@ Forever (then the warning is noise there).
    somehow missing (`git ls-remote --heads origin`), start from the branch whose `.toc` has the highest version and
    ask before pushing anywhere but your own branch.
 2. **Set up the tests:** `pip install lupa` (the container has no `lua5.1`), then `python3 tests/run.py`. It must end
-   `ALL TESTS PASSED` (621 checks at 0.7.0).
+   `ALL TESTS PASSED` (633 checks at 0.8.0).
 3. **Ask the owner what the game did** (below) before building on top. Their trace file is the best evidence: with
    `/df trace on`, everything the addon asks and the game answers is saved in
    `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` under `DisenchantFlipsTrace` at `/reload` or logout.
@@ -135,6 +158,7 @@ Forever (then the warning is noise there).
 | 0.5.0 | Press to buy (`Buy.lua`, `Bindings.xml`): key, Buy button, row click, wheel; limits; the saved list of purchases. | Not tested |
 | 0.6.0 | The owner's asks: a question before buying an item TSM has no disenchant value for (or one far over TSM's value), the enchanter's wands left out, the Ignore list and its menu, how often the materials are read (`matsEvery`). See "For Fable" above. | Not tested |
 | 0.7.0 | The owner's asks: the right-click menu (`Menu.lua`), Remove and "ignored only" in the Ignore list, the value math in the window's tooltips (`Value.breakdown`), average scans of the materials (`average` long, a new one every `matsEvery`). See "For Fable" above. | Not tested |
+| 0.8.0 | The owner's ask: no buying until the first average scan is done; "Warming up m:ss" then "Live" beside the title, and "last scan ... ago". See "For Fable" above. | Not tested |
 | 0.5.1 | Fixes from a code review (below): a refused buyout no longer blocks the other deals; other characters' auctions are never deals; the session limit counts unanswered purchases; `/df scan off` lets go of the browse list; the half-hour rule holds with TSM buying on; the scan copes with the game's own window sharing the browse list and with a list announced empty first. | Not tested |
 
 **Only the Deals list has been seen in the game** (the owner's screenshot at 0.5.1: Greater Magic Wands and Firestarter
@@ -207,7 +231,7 @@ on material prices older than half an hour not bought; the wheel off to start wi
 The plan's version table (`docs/PLAN.md`, section 7) has the outline; this is the working detail. Each is its own
 MINOR version with a changelog entry and tests.
 
-### 0.8.0: one-press disenchant, and the disenchant log (was 0.7.0; the owner's asks took that number)
+### 0.9.0: one-press disenchant, and the disenchant log (was 0.7.0, then 0.8.0; the owner's asks took those numbers)
 
 `docs/PLAN.md`, sections 4 and 5.
 
@@ -227,7 +251,7 @@ MINOR version with a changelog entry and tests.
   materials. Once a group has enough results (50, say), the measured chances replace the guide table
   (`Data.lua`); `/df detable` shows both. This also answers "required level or item level".
 
-### 0.9.0: the ledger
+### 0.10.0: the ledger
 
 Gold spent against the materials it gave, valued at their prices; profit per band and per day. In the window.
 

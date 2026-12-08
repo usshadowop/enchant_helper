@@ -37,6 +37,7 @@ DF.House.reset()
 db.prices, db.warm, db.bought, db.ignore = {}, {}, {}, {}
 for _, s in ipairs(Core.SETTINGS) do Core.set(s.key, s.default) end
 Core.set("warmup", 30)
+Core.set("average", 30) -- (0.8.0: buying also waits for the first average scan, this long)
 Sc.state.keys, Sc.state.deals = {}, {}
 Sc.forget()
 W.money = 1000000
@@ -267,6 +268,7 @@ I.remove(ODD); I.remove(PRICEY); I.remove(FINE)
 check(I.count() == 0, "all taken off")
 
 print("== how often the materials are read (the timing itself: menu_tests.lua, 0.7.0)")
+Core.set("average", 60)
 check(db.matsEvery == 15 and P.every() == 15 and P.window() == 60 and P.gap() == 300, "a scan always running to start with; the average over 1 min; a gap of 5 min restarts the warm-up")
 W.chat = {}
 W.slash("matscan 5m")

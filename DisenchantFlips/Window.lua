@@ -82,6 +82,26 @@ title:SetText("Disenchant Flips")
 local versionText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 versionText:SetPoint("TOPRIGHT", -32, -12)
 versionText:SetTextColor(0.6, 0.6, 0.6)
+-- (0.8.0, the owner's ask) beside the title: "Warming up 2:45" (orange) until buying may start, then "Live" (green);
+-- "Not live" (grey) with the auction house shut. After it, in small grey: when the last average scan finished.
+local liveText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+liveText:SetPoint("LEFT", title, "RIGHT", 10, 0)
+local agoText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+agoText:SetPoint("LEFT", liveText, "RIGHT", 6, 0)
+agoText:SetPoint("RIGHT", versionText, "LEFT", -6, 0) -- (stops short of the version: cut off with "..." if ever too long)
+agoText:SetJustifyH("LEFT")
+agoText:SetWordWrap(false)
+agoText:SetTextColor(0.6, 0.6, 0.6)
+Win.liveLabel, Win.agoLabel = liveText, agoText
+local LIVE_COLOR = { warming = { 1, 0.6, 0.1 }, live = { 0.2, 1, 0.2 }, closed = { 0.6, 0.6, 0.6 } }
+local function ShowLive()
+	local state, text, ago = P.liveState()
+	liveText:SetText(text)
+	local c = LIVE_COLOR[state] or LIVE_COLOR.closed
+	liveText:SetTextColor(c[1], c[2], c[3])
+	liveText.state = state
+	agoText:SetText(ago or "")
+end
 local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
 close:SetPoint("TOPRIGHT", 2, 2)
 close:SetScript("OnClick", function() frame:Hide() end)
@@ -448,6 +468,7 @@ end
 function Win.refresh()
 	if not frame:IsShown() or not Core.db() then return end
 	versionText:SetText("v" .. Core.version())
+	ShowLive()
 	status:SetText(Win.statusText())
 	valueText:SetText(Win.valueText(Win.item))
 	ShowDeals()
