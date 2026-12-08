@@ -27,7 +27,8 @@
 
 	Not checked in the game yet: that one SearchForItemKeys with level-0 keys answers every material (Item Sniper's
 	market scan reads commodities this way), and that nothing else on the auction house fires the same event first
-	(an answer with none of the materials in it is not taken as ours).
+	(an answer with none of the materials in it is not taken as ours; an empty list is waited on for a second for its
+	rows, P.EMPTY, and is no reading for the warm-up, 0.5.1).
 ]]
 
 local DF = _G.DisenchantFlips
@@ -41,6 +42,7 @@ DF.Prices = P
 
 P.EVERY = 15     -- seconds between readings while the auction house is open
 P.GAP = 300      -- a longer gap between readings starts the warm-up again
+P.EMPTY = 1      -- an answer with no rows at all is waited on this long for its rows (they can come after the event)
 P.TIMEOUT = G.TIMEOUT -- an answer not here by then is given up on (Gate.lua)
 P.KEEP = 40      -- readings kept per material and house
 
@@ -162,6 +164,14 @@ end
 -- every frame while the auction house is open (Gate.lua): send when due, the gate is open and the browse list is free
 function P.update()
 	if not S.open then return end
+	local b = G.busy()
+	if b and b.who == "materials" and b.what.emptyAt and GetTime() - b.what.emptyAt >= P.EMPTY then
+		-- the list stayed empty: none of the materials is listed here. An answer, but no reading.
+		G.release("materials")
+		S.answers = (S.answers or 0) + 1
+		S.lastGot = 0
+		if G.tracing then G.trace("ANSWER materials: the list stayed empty for %.1f s, so none of the materials is listed", P.EMPTY) end
+	end
 	if GetTime() < S.nextAt then return end
 	if not G.listFree("materials") or not G.free() then return end
 	Send()
@@ -186,15 +196,19 @@ function P.onResults()
 			end
 		end
 	end
-	if mats == 0 and #rows > 0 then -- not ours (someone else's search answered first): keep waiting
-		if G.tracing then G.trace("ANSWER browse list, %d rows, none a material: not ours, still waiting", #rows) end
+	if mats == 0 then
+		-- Not ours (someone else's search answered first: keep waiting, Gate.TIMEOUT gives up on it), or an empty list.
+		-- The client can announce a list before its rows are there (quick start, "Searching"), so an empty one is waited
+		-- on for P.EMPTY seconds (P.update); still empty then, none of the materials is listed.
+		if #rows == 0 then w.emptyAt = w.emptyAt or GetTime() end
+		if G.tracing then G.trace("ANSWER browse list, %d rows, none a material: not the materials' answer yet, still waiting", #rows) end
 		return
 	end
 	G.release("materials")
 	S.answers = (S.answers or 0) + 1
 	S.lastGot = got
 	if G.tracing then G.trace("ANSWER materials: %d rows, %d materials named, %d with a price", #rows, mats, got) end
-	AnswerArrived(w.house)
+	if got > 0 then AnswerArrived(w.house) end -- (an answer with no price in it is no reading: the warm-up does not count it)
 end
 
 G.add(P.update)

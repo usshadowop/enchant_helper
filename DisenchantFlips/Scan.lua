@@ -13,13 +13,19 @@
 	3. A row whose lowest price is at or under its item's own buy price (Value.of(itemID).maxBuy) is a hit.
 	4. Each hit gets a detailed search of its key, as the game's own Buy tab does when a row is clicked
 	   (SendSearchQuery, or RefreshItemSearchResults for a key searched before; answered at ITEM_SEARCH_RESULTS_UPDATED,
-	   read with GetItemSearchResultInfo). Every auction with a buyout at or under the buy price, and not your own, is
-	   a deal: kept with its auction number, ready for the press that buys it (Buy.lua, 0.5.0).
+	   read with GetItemSearchResultInfo). Every auction with a buyout at or under the buy price, and not your own
+	   (containsOwnerItem) or another character's of yours (containsAccountItem: the auction house does not sell you
+	   those), is a deal: kept with its auction number, ready for the press that buys it (Buy.lua, 0.5.0).
 	5. A hit whose row has not changed (the same lowest price and count) is not searched again for a minute: its deals
 	   stand. A key that is no longer a hit loses its deals. A deal nobody has confirmed for 3 minutes goes.
 
 	Requests go through Gate.lua: one in flight at a time, about one a second, and the materials' reading (Prices.lua)
 	first whenever its 15 seconds are up, except in the middle of a band's pages (they share the browse list).
+
+	The game's own auction house window shares the browse list and its events too (0.5.1, OnBrowseUnasked below): rows
+	its Buy tab fetches while a band is read are taken as the band's next rows; a list that a typed search put in the
+	band's place ends the band for this pass, with nothing concluded from it; and the first rows after an answer that
+	came empty are that answer's (the client can announce a list before its rows are there).
 
 	Not checked in the game yet (docs/PLAN.md, section 9; /df trace on writes down what the game answers):
 	* that minLevel / maxLevel filter by required level. The client's own code says the auction house goes by required
@@ -28,6 +34,8 @@
 	* that { classID = 2 } alone means every weapon (the documentation marks subClassID as optional; the game's own
 	  window always sends one).
 	* what a row's key carries for an item with a random suffix, and whether its search lists only that version.
+	* what the game's own window really does to the list while the scan runs, and whether a browse is ever announced
+	  empty first (both from how Item Sniper has seen the client behave, not seen here).
 	* an item whose value is not from its band's table row (the vendor pays more, TradeSkillMaster's value for purples
 	  and low blues, no required level) is found only while it is listed at or under the band's table price.
 ]]
@@ -150,7 +158,8 @@ function Sc.readKey(rec, why)
 		local b = r and r.buyoutAmount
 		if r and IsNum(b) and b > 0 and r.auctionID then
 			if not cheapest or b < cheapest then cheapest = b end
-			if r.containsOwnerItem then
+			if r.containsOwnerItem or r.containsAccountItem then
+				-- (yours, or another character's on your account: the game's own window offers no buyout on either)
 				own = own + 1
 			elseif v and b <= v.maxBuy then
 				local d = { auctionID = r.auctionID, itemID = rec.itemID, ks = rec.ks, link = r.itemLink or v.link, name = v.name, quality = v.quality,
@@ -162,8 +171,8 @@ function Sc.readKey(rec, why)
 			end
 		end
 		if G.tracing and i <= 6 then
-			G.trace("  row %d: auction %s buyout %s qty %s own %s link %s", i, G.tv(r and r.auctionID), G.tv(b), G.tv(r and r.quantity),
-				G.tv(r and r.containsOwnerItem), (tostring(r and r.itemLink or "-"):gsub("|", "!")))
+			G.trace("  row %d: auction %s buyout %s qty %s own %s account %s link %s", i, G.tv(r and r.auctionID), G.tv(b), G.tv(r and r.quantity),
+				G.tv(r and r.containsOwnerItem), G.tv(r and r.containsAccountItem), (tostring(r and r.itemLink or "-"):gsub("|", "!")))
 		end
 	end
 	rec.searchedAt, rec.dirty, rec.found = now, nil, kept
@@ -267,6 +276,9 @@ end
 -- among the rows are gone, and their deals with them
 local function BandDone(complete)
 	G.releaseList("scan")
+	-- (a band answered with no rows at all proves nothing gone: its deals age out by themselves. Nor does a band whose
+	--  list another search replaced.)
+	if (S.taken or 0) == 0 or S.foreign then complete = false end
 	if complete then
 		for ks, rec in pairs(S.keys) do
 			if rec.band == S.band and rec.pass ~= S.pass and not rec.queued then
@@ -317,10 +329,12 @@ local function SendBrowse()
 	local lo, hi = Sc.levels(S.band)
 	S.pass = S.pass + 1
 	S.rows, S.rowAt, S.pages, S.stopped, S.unsorted, S.lastPrice, S.tracedRows = {}, 1, 0, false, false, nil, 0
+	S.taken, S.foreign, S.firstKey = 0, false, nil
 	S.phase = "wait"
 	S.stats.browses = S.stats.browses + 1
 	G.claimList("scan")
 	G.take("browse", { band = S.band, onTimeout = function() BandDone(false) end })
+	S.browseSent = G.state.sent
 	if G.tracing then G.trace("SEND browse: band %d, required level %d to %d (0 = no limit), green+blue+purple weapons and armor, cheapest first; read up to %s", S.band, lo, hi, G.tv(S.ceiling)) end
 	C_AuctionHouse.SendBrowseQuery({ searchString = "", sorts = BROWSE_SORTS, minLevel = lo, maxLevel = hi, filters = QUALITY_FILTERS, itemClassFilters = CLASS_FILTERS })
 end
@@ -329,6 +343,7 @@ local function SendMore()
 	S.phase = "wait"
 	S.stats.pages = S.stats.pages + 1
 	G.take("more", { band = S.band, onTimeout = function() BandDone(false) end })
+	S.browseSent = G.state.sent
 	if G.tracing then G.trace("SEND more rows of band %d (page %d)", S.band, S.pages + 1) end
 	C_AuctionHouse.RequestMoreBrowseResults()
 end
@@ -353,14 +368,31 @@ end
 
 function Sc.on() return Core.get("scan") and true or false end
 
+-- the scan was switched off: nothing of its is left holding the browse list or the request in flight (the materials'
+-- reading waits for the list), and it starts with a fresh band when it is switched on again
+local function StandDown()
+	S.running = false
+	G.releaseList("scan")
+	local b = G.busy()
+	if b and (b.who == "browse" or b.who == "more" or b.who == "search") then G.release(b.who) end
+	S.phase, S.rows, S.rowAt, S.hits, S.loading = "next", {}, 1, {}, {}
+	for _, rec in pairs(S.keys) do rec.queued = nil end
+	if G.tracing then G.trace("the scan is off: it lets go of the browse list") end
+end
+
 -- every frame while the auction house is open (Gate.lua)
 function Sc.update()
-	if not S.open or not Sc.on() then return end
+	if not S.open then return end
+	if not Sc.on() then
+		if S.running then StandDown() end
+		return
+	end
+	S.running = true
 	if S.phase == "rows" then
 		LookAtRows()
 		if S.rowAt > #S.rows then
 			local full = C_AuctionHouse.HasFullBrowseResults()
-			if not S.stopped and not full and S.pages < Sc.MAX_PAGES then
+			if not S.stopped and not full and not S.foreign and S.pages < Sc.MAX_PAGES then
 				S.phase = "page"
 			else
 				BandDone(S.stopped or full)
@@ -393,22 +425,70 @@ local function TakeRows(rows)
 	for _, row in ipairs(rows or {}) do S.rows[#S.rows + 1] = row end
 end
 
+-- the first row's key, as text: tells one browse list from another
+local function FirstKey(all)
+	local row = all[1]
+	return row and type(row.itemKey) == "table" and KeyText(row.itemKey) or nil
+end
+
+-- A browse event while no answer of ours is awaited. The game's own auction house window shares the browse list and
+-- its events: it asks for more rows itself when its list is scrolled, and the player's own search replaces the list.
+local function OnBrowseUnasked(added, all)
+	if not S.open or not Sc.on() or S.band == 0 then return end
+	local reading = S.phase == "rows" or S.phase == "page"
+	if type(added) == "table" then
+		-- more rows joined the list unasked: they are the band's next rows all the same
+		if reading and not S.foreign and #added > 0 then
+			TakeRows(added)
+			S.taken = math.max(#all, (S.taken or 0) + #added)
+			S.pages = S.pages + 1
+			if S.phase == "page" then S.phase = "rows" end
+			if G.tracing then G.trace("%d more row(s) of band %d arrived unasked (the game's own window asked): looked at too", #added, S.band) end
+		end
+		return
+	end
+	if (S.taken or 0) == 0 and #all > 0 and S.browseSent == G.state.sent and (reading or S.phase == "search") then
+		-- our browse was answered with an empty list a moment ago and nothing has been asked since: these are its rows
+		-- (the client can name an answer before its rows are there; quick start, "Searching")
+		if G.tracing then G.trace("ANSWER browse band %d, late: %d row(s) after an empty list", S.band, #all) end
+		S.rows, S.rowAt, S.stopped, S.unsorted, S.lastPrice = {}, 1, false, false, nil
+		TakeRows(all)
+		S.taken, S.firstKey, S.pages = #all, FirstKey(all), math.max(1, S.pages)
+		S.phase = "rows"
+		G.claimList("scan")
+		return
+	end
+	if not reading or S.foreign then return end
+	if #all >= (S.taken or 0) and FirstKey(all) == S.firstKey then
+		-- the same list again (the client says so when item data arrives): any rows past those taken are new
+		for i = (S.taken or 0) + 1, #all do S.rows[#S.rows + 1] = all[i] end
+		S.taken = #all
+		return
+	end
+	-- another search's list (the player searched in the game's own window): the rows in hand are still looked at, no
+	-- further page is asked for, and nothing is concluded from what the band did not show
+	S.foreign = true
+	if S.phase == "page" then S.phase = "rows" end -- (Sc.update ends the band: the next page would be the other search's)
+	if G.tracing then G.trace("the browse list was replaced by another search while band %d was read: no more pages of it this pass", S.band) end
+end
+
 local function OnBrowse(added)
 	local b = G.busy()
-	if not b or (b.who ~= "browse" and b.who ~= "more") then return end
 	local all = C_AuctionHouse.GetBrowseResults() or {}
+	if not b or (b.who ~= "browse" and b.who ~= "more") then return OnBrowseUnasked(added, all) end
 	local full = C_AuctionHouse.HasFullBrowseResults()
 	if b.who == "browse" then
 		S.rows, S.rowAt = {}, 1
 		TakeRows(all)
+		S.taken, S.firstKey = #all, FirstKey(all)
 	elseif type(added) == "table" then
 		TakeRows(added) -- (the rows that came with ..._ADDED)
+		S.taken = math.max(#all, (S.taken or 0) + #added)
 	else
 		-- (the whole list again: the rows past those already taken)
-		local have = S.taken or 0
-		for i = have + 1, #all do S.rows[#S.rows + 1] = all[i] end
+		for i = (S.taken or 0) + 1, #all do S.rows[#S.rows + 1] = all[i] end
+		S.taken = #all
 	end
-	S.taken = #all
 	S.pages = S.pages + 1
 	if G.tracing then G.trace("ANSWER %s band %d: %d row(s) in the list, %d to look at, full %s", b.who, S.band, #all, #S.rows - S.rowAt + 1, tostring(full)) end
 	G.release(b.who)

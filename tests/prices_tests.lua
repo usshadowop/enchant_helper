@@ -82,6 +82,34 @@ check(G.busy() ~= nil, "an answer 4 s late is still waited for")
 W.run(2)
 check((G.busy() == nil or G.busy().at > GetTime() - 5) and G.state.timeouts == timeouts + 1, "a missing answer is given up on after 5 s")
 
+print("== an empty list, or an answer with no price in it, is no reading")
+W.run(2) -- (the reading that was due is sent and answered; the next is 13 s off)
+was, timeouts = P.state.answers, G.state.timeouts
+local warmLast = db.warm.faction.last
+check(G.busy() == nil and warmLast ~= nil, "nothing in flight; the warm-up has its last reading")
+W.ah.browse = {}
+G.take("materials", { house = "faction" })
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(G.busy() ~= nil and P.state.answers == was, "the list is announced while it is still empty: waited on")
+W.run(0.3)
+W.ah.browse = { { itemKey = { itemID = 10940, itemLevel = 0, itemSuffix = 0 }, minPrice = 130, totalQuantity = 200 } }
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(G.busy() == nil and P.state.answers == was + 1 and P.state.lastGot == 1, "its rows a moment later are the answer")
+check(db.warm.faction.last > warmLast, "and a reading: the warm-up counts it")
+warmLast = db.warm.faction.last
+W.ah.browse = {}
+G.take("materials", { house = "faction" })
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+W.run(P.EMPTY - 0.2)
+check(G.busy() ~= nil, "a list that stays empty: still waited on just under a second later")
+W.run(0.3)
+check(G.busy() == nil and P.state.answers == was + 2 and P.state.lastGot == 0 and G.state.timeouts == timeouts, "after a second it is the answer (nothing is listed): not waited out to the 5 s")
+check(db.warm.faction.last == warmLast, "but no reading: the warm-up does not count it")
+W.ah.browse = { { itemKey = { itemID = 11176, itemLevel = 0, itemSuffix = 0 }, minPrice = 0, totalQuantity = 0 } }
+G.take("materials", { house = "faction" })
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(G.busy() == nil and P.state.answers == was + 3 and db.warm.faction.last == warmLast, "nor an answer that names a material with no price")
+
 print("== the auction house closes: no more requests")
 W.fire("AUCTION_HOUSE_CLOSED")
 local before = sends()

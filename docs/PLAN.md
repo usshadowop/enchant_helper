@@ -3,8 +3,9 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.5.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
-minimap button; the new name; the scanner and the Deals list; press to buy); one-press disenchant (0.6.0) is next.
+Status: 0.5.1 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+minimap button; the new name; the scanner and the Deals list; press to buy, and 0.5.1's fixes to it from a code review); one-press disenchant
+(0.6.0) is next.
 Nothing has been tested in the game yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
@@ -257,6 +258,11 @@ Small tests before building on them:
    Item Sniper's does; the trace writes the gate's state at every press and what came back. If such presses are lost,
    the scan must stand back while there is something to buy. Also: that bought gear comes by mail (seen with Item
    Sniper), and what a row of several pieces looks like after one piece is bought.
+7. **Sharing the browse list (0.5.1), to see in the game:** does the game announce a browse list while it is still
+   empty (the scan then takes the rows that follow; the materials' reading waits a second for them)? What does the
+   game's own Buy tab do to the list while the scan runs (the scan takes rows it fetches as its own, and stands back
+   from a list a typed search replaced)? Which error does a buyout of another character's auction give, should one
+   ever get that far (such auctions are left out by `containsAccountItem`)?
 
 ## 10. The owner's decisions
 

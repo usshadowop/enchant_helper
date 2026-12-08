@@ -177,6 +177,16 @@ Core.onSet(function(key, value)
 	if key == "trace" then G.setTrace(value) end
 end)
 
+-- The game's own account of its request gate, for the trace only: what became of each request. It matters most for
+-- a buyout pressed while the gate was shut (Buy.lua): queued and sent a moment later, or dropped. The game's own
+-- window sends its buyouts without asking the gate, which suggests they are queued; not seen in the game yet.
+for _, event in ipairs({ "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" }) do
+	-- (pcall: a client that does not know one of these names refuses to register it, and nothing here needs it)
+	pcall(Core.on, event, function()
+		if G.tracing then G.trace("GAME %s (%.2f s after our last request)", event, G.sinceSend()) end
+	end)
+end
+
 -- /df trace [on | off | clear | show <n>]
 Core.command("trace", function(rest)
 	local word, n = (rest or ""):lower():match("^%s*(%S*)%s*(%d*)")

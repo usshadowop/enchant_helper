@@ -25,7 +25,9 @@
 	* its profit is at least "Least profit", its buyout at most "Most for one item", and with it the session's spending
 	  stays within "Most per session" (since login or /reload; 0 turns a limit off);
 	* you have the gold.
-	Your own auctions never become deals (Scan.readKey).
+	Your own auctions, and those of other characters on your account, never become deals (Scan.readKey).
+	An auction whose buyout the auction house refused is passed over for 10 minutes (half a minute when the refusal
+	was no fault of the auction: busy, no answer, not enough gold), so the next press goes to the next deal.
 
 	One purchase at a time: a press while one is on its way does nothing. While it is on its way nothing else of ours
 	is sent (Gate.hold). Its answer is AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID): remembered in the saved list
@@ -53,11 +55,15 @@ B.PENDING = 3      -- seconds before an unanswered purchase is given up on (Item
 B.OLD = 1800       -- seconds: a deal resting on material prices read longer ago than this is not bought
 B.KEEP = 1000      -- purchases remembered (the oldest go)
 B.SAY = 3          -- seconds between two "nothing bought" lines in chat (the wheel ticks fast)
+B.REFUSED = 600    -- seconds an auction is passed over after the auction house refused its buyout
+B.RETRY = 30       -- seconds, when the refusal was no fault of the auction (busy, no answer, not enough gold)
+B.LATE = 60        -- seconds a purchase given up on still counts: against the session's limit, and if its answer comes
 B.BINDING = "DISENCHANTFLIPS_BUY"
 
 local S = {
 	pending = nil,   -- the purchase on its way: { id, at, price, how, deal }
 	late = {},       -- auction number -> a purchase given up on (its completion may still come)
+	refused = {},    -- auction number -> { untilAt, why }: not bid on again before then
 	spent = 0, count = 0, profit = 0, -- this session (since login or /reload)
 	presses = 0, idle = 0, saidAt = -100,
 }
@@ -76,11 +82,30 @@ function B.capItem() return Copper("capItem", 10000) end
 function B.capSession() return Copper("capSession", 10000) end
 function B.minProfit() return Copper("minProfit", 100) or 0 end
 
--- what the session's limit has left (the purchase on its way counted); nil: no limit
+-- what the session's limit has left; nil: no limit. The purchase on its way counts, and so does one given up on
+-- (an error, no answer) for as long as its completion may still come: it may have gone through all the same.
 function B.sessionLeft()
 	local cap = B.capSession()
 	if not cap then return nil end
-	return cap - S.spent - (S.pending and S.pending.price or 0)
+	local open, now = S.pending and S.pending.price or 0, GetTime()
+	for _, p in pairs(S.late) do
+		if now - p.at <= B.LATE then open = open + p.price end
+	end
+	return cap - S.spent - open
+end
+
+-- an auction the auction house would not sell a moment ago: why, while it is still passed over
+local function Refused(auctionID)
+	local r = S.refused[auctionID]
+	if not r then return nil end
+	if GetTime() >= r.untilAt then
+		S.refused[auctionID] = nil
+		return nil
+	end
+	return r.why
+end
+local function Refuse(auctionID, seconds, why)
+	S.refused[auctionID] = { untilAt = GetTime() + seconds, why = why }
 end
 
 -- why a deal is not bought right now; nil when it may be. The deal is one from Scan.list() (valued a moment ago).
@@ -95,8 +120,11 @@ function B.why(d)
 		if (d.source == "tsm" or d.kind == "tsm") and not Core.get("buyTSM") then
 			return "its worth leans on TradeSkillMaster (listed, not bought)"
 		end
-		if d.kind == "last" and (d.age or 0) > B.OLD then return "its material prices were read " .. Core.age(d.age) .. " ago" end
+		-- (age: the oldest reading among its materials, whatever the others' prices come from)
+		if (d.age or 0) > B.OLD then return "its material prices were read " .. Core.age(d.age) .. " ago" end
 	end
+	local refused = Refused(d.auctionID)
+	if refused then return refused end
 	local least = B.minProfit()
 	if d.profit < least then return ("its profit is under the least profit (%s)"):format(Core.money(least)) end
 	local capItem = B.capItem()
@@ -148,11 +176,15 @@ local function Expire()
 		S.late[p.id] = p
 		G.unhold()
 		Sc.drop(p.id, true)
+		Refuse(p.id, B.RETRY, "the auction house did not answer its buyout a moment ago")
 		if G.tracing then G.trace("no answer to the buyout of auction %s in %d s: given up on, its item is read again", G.tv(p.id), B.PENDING) end
 		Print("The auction house did not answer the buyout of %s. Looking again.", DealName(p.deal))
 	end
 	for id, l in pairs(S.late) do
-		if now - l.at > 60 then S.late[id] = nil end
+		if now - l.at > B.LATE then S.late[id] = nil end
+	end
+	for id, r in pairs(S.refused) do
+		if now >= r.untilAt then S.refused[id] = nil end
 	end
 end
 
@@ -161,6 +193,7 @@ local function Send(d, how)
 	S.pending = { id = d.auctionID, at = GetTime(), price = d.buyout, how = how,
 		deal = { itemID = d.itemID, link = d.link, name = d.name, quality = d.quality, worth = d.worth, profit = d.profit, best = d.best,
 			kind = d.kind, source = d.source, house = d.house, band = d.band } }
+	S.late[d.auctionID] = nil -- (an earlier try at this auction that was given up on: this one stands for it now)
 	G.hold(B.PENDING) -- nothing else of ours goes out until it is answered
 	if G.tracing then
 		local busy = G.busy()
@@ -178,8 +211,10 @@ function B.press(how)
 	how = how or "key"
 	S.presses = S.presses + 1
 	Expire()
-	if S.pending then
-		S.idle = S.idle + 1 -- (one purchase at a time)
+	if S.pending or (S.droppedAt and GetTime() - S.droppedAt < 0.3) then
+		-- (one purchase at a time; and not the same press again when the game dropped its buyout on the spot: a wheel
+		--  tick clicks twice)
+		S.idle = S.idle + 1
 		return false
 	end
 	local d, why = B.next()
@@ -237,6 +272,7 @@ Core.on("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
 		if G.tracing then G.trace("AUCTION_HOUSE_PURCHASE_COMPLETED %s: not a purchase of ours", G.tv(auctionID)) end
 		return
 	end
+	S.refused[p.id] = nil
 	Record(p)
 	Sc.drop(p.id, true) -- (its item is read again: a row of several pieces goes on under another auction number)
 	local d = p.deal
@@ -257,6 +293,8 @@ local HINTS = {
 	IsBusy = "the auction house was busy",
 	Unavailable = "the auction house is not available",
 }
+-- refusals that are no fault of the auction: tried again soon
+local PASSING = { NotEnoughMoney = true, DatabaseError = true, IsBusy = true, Unavailable = true }
 Core.on("AUCTION_HOUSE_SHOW_ERROR", function(err)
 	local p = S.pending
 	if not p then
@@ -272,6 +310,9 @@ Core.on("AUCTION_HOUSE_SHOW_ERROR", function(err)
 	S.late[p.id] = p -- (the error may have been about something else: should its completion still come, it is counted)
 	G.unhold()
 	Sc.drop(p.id, true)
+	-- not the same auction again at the next press: a refusal that lasts would take every press, and nothing else
+	-- would be bought
+	Refuse(p.id, PASSING[name] and B.RETRY or B.REFUSED, ("the auction house refused its buyout a moment ago (%s)"):format(HINTS[name] or name))
 	if G.tracing then G.trace("NOT BOUGHT auction %s: auction house error %s (%s), %.2f s after the press", G.tv(p.id), G.tv(err), name, GetTime() - p.at) end
 	Print("|cffff4444Not bought:|r %s, %s (%s). Looking again.", DealName(p.deal), HINTS[name] or "the auction house refused", name)
 	if DF.Window then DF.Window.refresh() end
@@ -285,6 +326,7 @@ Core.on("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
 	if not p then return end
 	S.pending = nil
 	S.late[p.id] = p
+	S.droppedAt = GetTime()
 	G.unhold()
 	if G.tracing then G.trace("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED %.2f s after the press: the buyout of auction %s was most likely not sent; the deal stays", GetTime() - p.at, G.tv(p.id)) end
 	if DF.Window then DF.Window.refresh() end

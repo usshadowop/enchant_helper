@@ -220,6 +220,71 @@ check(deal(9001) ~= nil and deal(9001).worth == 422 and deal(9030) == nil, "the 
 check(Sc.state.stats.outside > outside, "and such rows are counted (for the trace)")
 ah.browseIgnoresLevels = nil
 
+print("== an auction of another character of yours is never a deal")
+-- (the auction house does not sell you your own account's auctions: the game's own window greys their Buyout out)
+table.insert(ah.listings[BRACERS], { auctionID = 9005, buyout = 310, quantity = 1, suffix = 11, account = true })
+table.insert(ah.listings[BRACERS], { auctionID = 9006, buyout = 330, quantity = 1, suffix = 11 })
+W.run(12)
+check(deal(9005) == nil, "cheap, but listed by another character of yours: never a deal")
+check(deal(9006) ~= nil, "the next auction of the same version is one")
+table.remove(ah.listings[BRACERS])
+table.remove(ah.listings[BRACERS])
+W.run(12)
+check(deal(9006) == nil and deal(9001) ~= nil, "(and gone again once it is no longer listed)")
+
+print("== a browse list announced while it is still empty: its rows are taken when they come")
+ah.browseEmptyFirst = true
+fresh()
+since = W.now
+timeouts = G.state.timeouts
+W.run(15)
+check(deal(9001) ~= nil and deal(9060) ~= nil and deal(9050) ~= nil, "the deals are found from the rows that came a moment after the empty list")
+check(sendsOf("SendBrowseQuery", since) >= 4 and G.state.timeouts == timeouts, "and the scan goes on at its pace, nothing waited out")
+local stood = deal(9001).seen
+W.run(10)
+check(deal(9001) ~= nil and deal(9001).seen > stood, "an empty first answer takes no deal off the list: they stand, confirmed by each pass")
+ah.browseEmptyFirst = nil
+
+-- the scanner is about to ask for the next page of band 2 (it holds the list, nothing is in flight, the gate is open)
+local function atPageOfBand2()
+	for _ = 1, 600 do
+		if Sc.state.band == 2 and Sc.state.phase == "page" and not G.busy() and C_AuctionHouse.IsThrottledMessageSystemReady() then return true end
+		W.run(0.05)
+	end
+	return false
+end
+
+print("== the game's own window shares the browse list: more rows it asks for are the band's all the same")
+ah.browsePageSize = 2 -- (band 2: gloves 1s, bracers 3s / bracers (own) 3s 20c, shield 4s 50c / bracers 9s, helm 50s)
+fresh()
+check(atPageOfBand2(), "band 2's first page is read; the second is not asked for yet")
+since = W.now
+local violations = W.throttleViolations or 0
+C_AuctionHouse.RequestMoreBrowseResults() -- (as the game's Buy tab does when its list is scrolled to the end)
+W.run(0.5)
+check(Sc.state.band == 2 and Sc.state.pages == 2, "the rows that arrive unasked are taken as the band's second page")
+W.run(6)
+check(deal(9060) ~= nil, "so the shield on that page is found (the scanner's own next request is for the third page)")
+check(sendsOf("RequestMoreBrowseResults", since) == 2 and (W.throttleViolations or 0) == violations, "two requests for more rows of band 2 this pass: the window's and one of ours")
+
+print("== the player's own search replaces the browse list: no more pages of it, and nothing is concluded")
+W.run(12) -- (a whole round: every deal of band 2 is listed)
+check(deal(9060) ~= nil and deal(9050) ~= nil, "the deals of band 2 stand")
+check(atPageOfBand2(), "band 2 again, between its first and second page")
+since = W.now
+ah.browse = { { itemKey = { itemID = 2589, itemLevel = 5, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 50, totalQuantity = 3 } }
+ah.browseFull = true
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") -- (the answer to a search typed into the game's window)
+W.run(0.1)
+check(Sc.state.band == 2 and Sc.state.phase == "search" and G.listFree("materials"), "the band ends there, and the list is let go")
+W.run(1.5)
+check(sendsOf("RequestMoreBrowseResults", since) == 0, "no next page is asked of a list that is not ours")
+check(deal(9060) ~= nil, "the shield, on the page that was not read this time, is not taken for gone")
+check(Sc.state.keys["2589:5:0"] == nil, "and the other search's row is not looked at")
+W.run(15)
+check(deal(9060) ~= nil and deal(9001) ~= nil and W.now - deal(9060).seen < 12, "the next pass reads the band as ever")
+ah.browsePageSize = nil
+
 print("== no answer: given up on after 5 s, and on with the next")
 ah.browseSilent = true
 since = W.now
@@ -299,6 +364,19 @@ check(strip(Win.scanLabel:GetText()):find("Scanning is off", 1, true) ~= nil, "t
 W.slash("scan on")
 W.run(5)
 check(sendsOf("SendBrowseQuery", since) >= 1 and lastChat("Scan: on", true) ~= nil, "/df scan on: it goes on")
+-- switched off in the middle of a band's pages: the browse list is let go, or the materials would wait for it for ever
+ah.browsePageSize = 2
+check(atPageOfBand2() and not G.listFree("materials"), "between two pages of band 2 the browse list is the scanner's")
+W.slash("scan off")
+W.run(0.1)
+check(G.listFree("materials") and G.busy() == nil, "/df scan off there: the list is let go at once")
+since = W.now
+W.run(40)
+check(sendsOf("SearchForItemKeys", since) >= 2 and sendsOf("RequestMoreBrowseResults", since) == 0, "and the materials are read on, every 15 s")
+ah.browsePageSize = nil
+W.slash("scan on")
+W.run(12)
+check(sendsOf("SendBrowseQuery", since) >= 4 and deal(9001) ~= nil, "on again: a fresh band, and the deals are confirmed")
 
 print("== the auction house closes; deals age out; another house starts fresh")
 W.fire("AUCTION_HOUSE_CLOSED")

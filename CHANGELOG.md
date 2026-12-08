@@ -3,9 +3,56 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.5.0
+## 0.5.1
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Fixes to buying and scanning, found by a second read of the code before you got 0.5.0.** Nothing new to learn; the
+addon behaves as 0.5.0 describes, minus these mistakes. Use this version, not 0.5.0.
+
+- **A buyout the auction house refuses no longer blocks everything else.** In 0.5.0 a refused auction stayed the best
+  deal, so every press tried it again and nothing else was ever bought. Now such an auction is passed over for 10
+  minutes and the next press buys the next deal. When the refusal was no fault of the auction (the auction house was
+  busy, it did not answer, not enough gold) it is passed over for half a minute. Its row is greyed out meanwhile; hover
+  it for the reason.
+- **Auctions of your other characters are never deals.** The auction house does not sell you your own account's
+  auctions (the game's own window greys their Buyout out). 0.5.0 left out only the auctions of the character you are
+  on, so an alt's cheap listing would have been the refused auction above.
+- **The session limit counts a purchase that got no answer.** When a buyout ended in an error or silence, 0.5.0 forgot
+  its price at once, though it may still have gone through. It now counts against "Most per session" for a minute, or
+  for good if its "Bought" arrives late.
+- **Switching the scan off in the middle of a band no longer stops the material prices.** In 0.5.0 `/df scan off` at
+  the wrong moment left the scan holding the auction house's list, and the materials were never read again until the
+  auction house was closed and opened.
+- **"Buy on TradeSkillMaster values" no longer skips the half-hour rule.** With it ticked, a deal resting on a material
+  reading older than half an hour was bought. It is not any more.
+- **The game's own auction house window open beside the addon.** Its Buy tab uses the same list as the scan. If you
+  scroll it, the rows it fetches are now read as the scan's next rows (0.5.0 would have skipped a page). If you type a
+  search there while the scan is reading a band, the scan stops reading that band for this pass and concludes nothing
+  from it (0.5.0 could have taken your search's rows for the band's and dropped deals).
+- **An auction house answer that arrives empty first.** The game can announce a list a moment before its rows are
+  there. The scan now takes the rows when they come, and takes no deal off the list for an empty answer. The
+  materials' reading waits a second for the rows; a reading with no price in it no longer counts toward the warm-up.
+
+- **The trace says more about a press.** With `/df trace on` the game's own word on each request is written down too
+  (queued, sent, dropped). That answers the open question from 0.5.0: what the game does with a press while it is
+  still busy with the scan's last request. The game's own window sends its buyouts without waiting, which suggests
+  such a press is queued and goes through a moment later; that is a reading of the game's code, not seen in the game.
+
+Watch for:
+- A deal that stays greyed out after "Not bought": that is the 10 minutes (or half a minute). The tooltip says "the
+  auction house refused its buyout a moment ago" and why.
+- Everything under 0.5.0's "Watch for" still stands, the first purchase most of all.
+
+Not tested in the game: all of it, like 0.4.0 and 0.5.0. Whether the game really announces an empty list first, and
+what its own window does to the list while the scan runs, are guesses from how Item Sniper has seen it behave; the
+trace (`/df trace on`) shows both.
+
+Saved settings: unchanged.
+
+## 0.5.0
+
+Build: `2e29e74` ([zip](https://github.com/usshadowop/enchant_helper/archive/2e29e74ec4b2e85d9021056b3845bebddee3e9a0.zip))
 
 **Press to buy: the addon now buys.** The scanner finds the deals; each press buys one, the deal with the most profit
 first. The game lets no addon buy without a press, as with Item Sniper.

@@ -47,12 +47,15 @@ new name cannot read it, so 0.3.0 started from the defaults.
 frame runs `P.update`, then `Sc.update`, every frame → whoever has something due checks `G.free()` (the materials) or
 `G.paced()` (the scanner), calls `G.take`, sends → its answer's event → `G.release`. The materials go first whenever
 their 15 s are up; the scanner sends nothing in the 0.7 s before that, and holds the browse list (which both answers
-come through) only while it reads one band's pages.
+come through) only while it reads one band's pages; switched off (`/df scan off`) it lets go of the list and of its
+request in flight at once (`StandDown`).
 
 **A material's price.** Auction house opens (`AUCTION_HOUSE_SHOW`) → `P.update` sends `SearchForItemKeys` with all 24
 keys (level-0 keys; the answer carries each item's real key) → `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` → `P.onResults`
 notes each material listed (`minPrice`, `totalQuantity`) under the house you are at → every 15 s again until
-`AUCTION_HOUSE_CLOSED`. `P.price` then answers from the readings, or falls back.
+`AUCTION_HOUSE_CLOSED`. `P.price` then answers from the readings, or falls back. A list with none of the materials in
+it is not the answer (someone else's search); an empty list is waited on for `P.EMPTY` (1 s) for its rows, then taken
+as "nothing listed". Only an answer with at least one price counts as a reading for the warm-up.
 
 **An item's value.** `V.of(link)` → `C_Item.GetItemInfo` (quality, item level, required level, vendor price, class) →
 not a weapon or armor of green, blue or purple quality: no value → `D.rowFor` → `D.outcomes` → each material's
@@ -64,9 +67,17 @@ not a weapon or armor of green, blue or purple quality: no value → `D.rowFor` 
 `V.of(itemID).maxBuy` is a hit (unless its lowest price and count are as they were when it was searched less than a
 minute ago) → more pages while the last row is still under the band's price (`RequestMoreBrowseResults`,
 `AUCTION_HOUSE_BROWSE_RESULTS_ADDED`) → each hit: `SendSearchQuery(key)` → `ITEM_SEARCH_RESULTS_UPDATED` →
-`Sc.readKey`: every `GetItemSearchResultInfo` with a buyout at or under `maxBuy`, not `containsOwnerItem`, into
-`Sc.state.deals[auctionID]` → the next band. A key no longer among a band's rows, or listed over its buy price, loses
-its deals. A setting that moves prices (margin, cuts, average, bait guard) has every hit read again.
+`Sc.readKey`: every `GetItemSearchResultInfo` with a buyout at or under `maxBuy`, not `containsOwnerItem` or
+`containsAccountItem` (the auction house does not sell you your account's own), into `Sc.state.deals[auctionID]` → the
+next band. A key no longer among a band's rows, or listed over its buy price, loses its deals; a band answered with
+no rows, or whose list another search replaced, proves nothing gone. A setting that moves prices (margin, cuts,
+average, bait guard) has every hit read again.
+
+The browse list and its events are shared with the game's own auction house window, so a browse event can come with
+no answer of ours awaited (`OnBrowseUnasked` in `Scan.lua`): rows added unasked while a band is read are the band's
+next rows (the game's Buy tab fetched them); a non-empty list right after our browse was answered empty, with nothing
+sent since, is that browse's late answer; a list whose first row's key differs is another search's (`S.foreign`): no
+more pages of it, and the band ends without concluding anything.
 
 **A purchase.** A key press (`Bindings.xml` → `DisenchantFlips_BuyPressed`), the window's Buy button, a wheel tick
 (`DisenchantFlipsWheelButton`) → `B.press` → `B.next()` (`Sc.list()`, the first deal `B.why` passes) →
@@ -74,6 +85,13 @@ its deals. A setting that moves prices (margin, cuts, average, bait guard) has e
 → into `db.bought`, the session's totals, `Sc.drop(id, true)` (the item is read again at the next pass; the server's
 own re-send of its rows, `ITEM_SEARCH_RESULTS_UPDATED`, is read at once) → `G.unhold()`. A click on a row: `B.buy(d)`,
 the same from there.
+
+A purchase that does not complete: `AUCTION_HOUSE_SHOW_ERROR` or 3 s of silence ends the wait; the auction goes into
+`B.state.refused` and `B.why` passes it over (10 minutes, `B.REFUSED`; 30 s, `B.RETRY`, after silence or an error that
+was no fault of the auction), so the next press takes the next deal. It also goes into `B.state.late` for a minute
+(`B.LATE`): its price still counts against the session's limit (`B.sessionLeft`), and a completion that arrives late
+is recorded. `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED` ends the wait without a refusal: the deal stays for the next
+press.
 
 **The tooltip.** Hovering an item → the game fills `GameTooltip` → the post-call → `T.add` → `T.lines` → `V.of`.
 

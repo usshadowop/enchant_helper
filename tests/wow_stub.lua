@@ -1027,6 +1027,9 @@ C_AuctionHouse = {
 			for i = 1, math.min(ah.browsePageSize or 50, #found) do first[#first + 1] = found[i] end
 			ah.browseFull = #first >= #found
 			if ah.browseSilent then return end -- (no answer at all)
+			-- (ah.browseEmptyFirst: the list is announced once while it is still empty, as the game does for a commodity
+			--  search (quick start, "Searching"); whether it does for a browse is not known)
+			if ah.browseEmptyFirst then ah.pending[#ah.pending + 1] = { at = W.now + 0.05, kind = "browse", results = {} } end
 			ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "browse", results = first }
 			return
 		end
@@ -1171,12 +1174,13 @@ C_AuctionHouse = {
 		if not r then return nil end
 		return { itemID = itemID, quantity = r.quantity, unitPrice = r.unitPrice, auctionID = r.auctionID or i, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, numOwnerItems = r.own and (r.ownUnits or r.quantity) or 0, containsOwnerItem = r.own or false, containsAccountItem = false }
 	end,
-	-- (DF) read back only with the key the rows were asked with (ah.keyResults); the link names the suffix
+	-- (DF) read back only with the key the rows were asked with (ah.keyResults); the link names the suffix; a row with
+	-- account = true is another character's of yours
 	GetNumItemSearchResults = function(key) return #sortedKeyRows(key) end,
 	GetItemSearchResultInfo = function(key, i)
 		local r = sortedKeyRows(key)[i]
 		if not r then return nil end
-		return { itemKey = key, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, timeLeft = 3, auctionID = r.auctionID, quantity = r.quantity or 1, itemLink = W.link(key.itemID, r.suffix), containsOwnerItem = r.own or false, containsAccountItem = false, containsSocketedItem = false, buyoutAmount = r.buyout, minBid = r.bid or 1 }
+		return { itemKey = key, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, timeLeft = 3, auctionID = r.auctionID, quantity = r.quantity or 1, itemLink = W.link(key.itemID, r.suffix), containsOwnerItem = r.own or false, containsAccountItem = r.account or false, containsSocketedItem = false, buyoutAmount = r.buyout, minBid = r.bid or 1 }
 	end,
 	StartCommoditiesPurchase = function(itemID, qty)
 		restricted("StartCommoditiesPurchase")
@@ -1410,7 +1414,8 @@ C_AuctionHouse = {
 	ConfirmPostItem = function() restricted("ConfirmPostItem") end,
 	-- (DF) A buyout is a request like any other: it takes the gate (quick start, section 5: one gate for every
 	-- message). W.bidThrottled counts the ones sent while it was shut; ah.bidDropWhenShut: those are lost without an
-	-- answer (what the game does then is not known; ah.bidDropSays: it says so). ah.bidSilent: no answer at all. The gold leaves at once
+	-- answer (what the game does then is not known; ah.bidDropSays: it says so). ah.bidSilent: no answer at all.
+	-- ah.bidRefuse: refused with that error, the auction stays. The gold leaves at once
 	-- (PLAYER_MONEY); too little gold is refused with NotEnoughMoney.
 	PlaceBid = function(auctionID, amount)
 		restricted("PlaceBid")
@@ -1425,6 +1430,11 @@ C_AuctionHouse = {
 		end
 		ah.lastSend = W.now + budgetExtra(); ah.readyFired = false
 		if ah.bidSilent then return end
+		if ah.bidRefuse then -- (the auction house will not sell it, and it stays listed: ah.bidRefuse is the error it gives)
+			local err = ah.bidRefuse
+			ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "call", fn = function() W.fire("AUCTION_HOUSE_SHOW_ERROR", err) end }
+			return
+		end
 		if GetMoney() < amount then
 			ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "call", fn = function() W.fire("AUCTION_HOUSE_SHOW_ERROR", Enum.AuctionHouseError.NotEnoughMoney) end }
 			return
