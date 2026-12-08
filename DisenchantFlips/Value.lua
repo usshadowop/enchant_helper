@@ -73,6 +73,37 @@ local function Finish(v, house)
 	return v
 end
 
+-- what a list of outcomes (Data.outcomes) is worth before the cut: the sum, each material's share, the worst price
+-- source among them and the oldest age of a price read earlier; or nil and why not (a material with no price)
+function V.gross(outcomes, house)
+	local gross, parts, worst, kind, age = 0, {}, 0, nil, nil
+	for _, o in ipairs(outcomes) do
+		local price, k, a, n = P.price(o.itemID, house)
+		if not price then return nil, ("no price for %s"):format(D.MATS[o.itemID] or tostring(o.itemID)) end
+		parts[#parts + 1] = { itemID = o.itemID, chance = o.chance, count = o.count, price = price, kind = k, age = a, n = n,
+			value = o.chance * o.count * price }
+		gross = gross + o.chance * o.count * price
+		if RANK[k] > worst then worst, kind = RANK[k], k end
+		if k == "last" then age = math.max(age or 0, a or 0) end
+	end
+	return gross, parts, kind, age
+end
+
+-- the most a table row can make any item worth buying at, at a house: the highest of its green armor, green weapon
+-- and blue values, after the cut and the margin. The scanner stops reading a band's listings there (Scan.lua). 0 when
+-- none of them has a price.
+function V.rowBuy(row, house)
+	house = house or DF.House.current()
+	local best = 0
+	local keep = (1 - DF.House.cut(house) / 100) * (1 - (Core.db().margin or 20) / 100)
+	for _, c in ipairs({ { 2, "armor" }, { 2, "weapon" }, { 3, "armor" } }) do
+		local outcomes = D.outcomes(row, c[1], c[2], 60)
+		local gross = outcomes and V.gross(outcomes, house)
+		if gross and gross * keep > best then best = gross * keep end
+	end
+	return math.floor(best)
+end
+
 -- the value of an item (an ID or a link); `house` is "faction" / "neutral" (the one you are at, if nil)
 function V.of(item, house)
 	local info, why = V.item(item)
@@ -95,17 +126,9 @@ function V.of(item, house)
 		v.source, v.kind, v.gross, v.parts = "tsm", "tsm", d, {}
 		return Finish(v, house)
 	end
-	v.source, v.parts, v.gross = "table", {}, 0
-	local worst = 0
-	for _, o in ipairs(outcomes) do
-		local price, kind, age, n = P.price(o.itemID, house)
-		if not price then return nil, ("no price for %s"):format(D.MATS[o.itemID] or tostring(o.itemID)) end
-		v.parts[#v.parts + 1] = { itemID = o.itemID, chance = o.chance, count = o.count, price = price, kind = kind, age = age, n = n,
-			value = o.chance * o.count * price }
-		v.gross = v.gross + o.chance * o.count * price
-		if RANK[kind] > worst then worst, v.kind = RANK[kind], kind end
-		if kind == "last" then v.age = math.max(v.age or 0, age or 0) end
-	end
+	local gross, parts, kind, age = V.gross(outcomes, house)
+	if not gross then return nil, parts end -- (parts: why not)
+	v.source, v.gross, v.parts, v.kind, v.age = "table", gross, parts, kind, age
 	return Finish(v, house)
 end
 

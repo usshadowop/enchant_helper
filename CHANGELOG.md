@@ -3,9 +3,57 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.3.0
+## 0.4.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**The scanner: the addon now looks through the auction house for weapons and armor that cost less than they are worth
+disenchanted, and lists them. It still buys nothing** (that is 0.5.0).
+
+- **The scan.** While the auction house is open the addon goes round the 11 level bands of the disenchant table, over
+  and over, one request a second. For each band it asks the auction house for the green, blue and purple weapons and
+  armor of those required levels, cheapest first, and reads only as far as the price where nothing can be worth buying
+  any more. Whatever is listed at or under its buy price gets a closer look (the same search the game does when you
+  click a row), and every auction at or under the buy price, that is not your own, is a deal. A round takes about as
+  many seconds as there are bands with prices plus deals to look at; a deal that stays as it was is looked at again
+  once a minute, not every round.
+- **The Deals list**, at the bottom of the window (which is taller and a little wider): the item, its buyout, what it is
+  worth after the cut, the profit; the best first, eight at most. Hover a row for the item's tooltip. Above it: which
+  band is being read and how long the last round took. The rows are grey until the warm-up is done. `/df deals` prints
+  the list in chat.
+- **The material prices keep their 15 seconds.** The scanner and the price reading take turns; the prices go first.
+- **A deal is always valued at this moment's prices.** If a material gets cheaper, or you raise the margin, a deal that
+  no longer pays leaves the list at once. A deal nobody has seen for 3 minutes (you walked away) is dropped.
+- **"Scan for deals"** (Options > AddOns > Disenchant Flips > Buying, or `/df scan on|off`): on to start with. `/df scan`
+  also says how many requests the scan has made.
+- **A trace** (`/df trace on`, or the tick box under "Finding faults"): writes down every request, answer and deal, so
+  you can show me what the game really answers. It is saved when you `/reload` or log out, in
+  `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` (the part called `DisenchantFlipsTrace`). `/df trace show`
+  prints the last lines in chat, `/df trace off` stops it, `/df trace clear` empties it. Off to start with.
+
+Watch for (none of this could be checked without the game):
+- **Does the list fill?** Open the auction house, wait for the warm-up, watch the Deals list for a few minutes. With a
+  20% margin there may honestly be none; try `/df margin 0` for a moment to see rows appear.
+- **If it stays empty, or shows nonsense: `/df trace on`, leave the auction house open for two minutes, `/reload`, and
+  send me the SavedVariables file.** The trace answers the open questions: whether the level filter works, whether the
+  rows come cheapest first, what a random-suffix item ("of the Monkey") looks like.
+- **A deal on the list should look right on the auction house itself**: search the item, the cheapest buyout should be
+  the one listed (unless someone just bought it).
+- The game's own auction house window may flicker or change its list while the scan runs: the scan uses the same
+  requests the window does. Tell me if it gets in the way.
+- Run it without Item Sniper, as agreed: both scanning at once would fight over the one request a second.
+- Known limit: an item worth more than its band's table says (the vendor pays more, or TradeSkillMaster's value for a
+  purple or a low blue) is only found while it is listed at or under the band's table price.
+
+Not tested in the game: all of it. The headless tests cover it against a fake auction house built from Forever's own
+interface code, which says what the requests look like but not how the server answers.
+
+Saved settings: kept. Two new settings (Scan for deals, Trace) and a new saved table for the trace. Going back to 0.3.0
+works; it ignores them.
+
+## 0.3.0
+
+Build: `914b5f3` ([zip](https://github.com/usshadowop/enchant_helper/archive/914b5f37716983590e0739a1344b684cb03f6de4.zip))
 
 **Enchant Helper is now Disenchant Flips** (your choice). Nothing else changed.
 

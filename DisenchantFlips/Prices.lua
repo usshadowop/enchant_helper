@@ -21,6 +21,10 @@
 	does not. The gap is its own figure, not the price average: with the average at a minute, every trip to the mailbox
 	would start the warm-up again.
 
+	The request goes through Gate.lua (0.4.0): one request of the addon's in flight at a time, shared with the scanner
+	(Scan.lua). The materials go first when their 15 seconds are up; while the scanner is reading a band's pages the
+	browse list is its own, and the reading waits for the band (a second or two).
+
 	Not checked in the game yet: that one SearchForItemKeys with level-0 keys answers every material (Item Sniper's
 	market scan reads commodities this way), and that nothing else on the auction house fires the same event first
 	(an answer with none of the materials in it is not taken as ours).
@@ -30,18 +34,19 @@ local DF = _G.DisenchantFlips
 local Core = DF.Core
 local Print = Core.Print
 local D = DF.Data
+local G = DF.Gate
 
 local P = {}
 DF.Prices = P
 
 P.EVERY = 15     -- seconds between readings while the auction house is open
 P.GAP = 300      -- a longer gap between readings starts the warm-up again
-P.TIMEOUT = 5    -- an answer not here by then is given up on
+P.TIMEOUT = G.TIMEOUT -- an answer not here by then is given up on (Gate.lua)
 P.KEEP = 40      -- readings kept per material and house
 
 local SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
 
-local S = { open = false, waiting = nil, nextAt = 0 }
+local S = { open = false, nextAt = 0 }
 P.state = S
 
 local function db() return Core.db() end
@@ -140,29 +145,33 @@ local function Keys()
 end
 
 local function Send()
-	S.waiting = { at = GetTime(), house = DF.House.current() }
+	local house = DF.House.current()
+	G.take("materials", { house = house, onTimeout = function() S.timeouts = (S.timeouts or 0) + 1 end })
 	S.nextAt = GetTime() + P.EVERY
 	S.sent = (S.sent or 0) + 1
+	if G.tracing then G.trace("SEND materials: SearchForItemKeys, %d keys (%s)", #D.MAT_ORDER, house) end
 	C_AuctionHouse.SearchForItemKeys(Keys(), SORTS)
 end
 
--- every frame while the auction house is open: send when due and the gate is open; give up on a late answer
+-- seconds until the next reading is due (0 or less: due now); a long time with the auction house shut
+function P.dueIn()
+	if not S.open then return 1e9 end
+	return S.nextAt - GetTime()
+end
+
+-- every frame while the auction house is open (Gate.lua): send when due, the gate is open and the browse list is free
 function P.update()
 	if not S.open then return end
-	local t = GetTime()
-	if S.waiting and t - S.waiting.at > P.TIMEOUT then
-		S.waiting = nil
-		S.timeouts = (S.timeouts or 0) + 1
-	end
-	if S.waiting or t < S.nextAt then return end
-	if not C_AuctionHouse.IsThrottledMessageSystemReady() then return end
+	if GetTime() < S.nextAt then return end
+	if not G.listFree("materials") or not G.free() then return end
 	Send()
 end
 
 -- the answer: each material's lowest price and how many are listed
 function P.onResults()
-	local w = S.waiting
-	if not w then return end
+	local b = G.busy()
+	if not b or b.who ~= "materials" then return end
+	local w = b.what
 	local rows = C_AuctionHouse.GetBrowseResults() or {}
 	local got, mats = 0, 0
 	for _, row in ipairs(rows) do
@@ -177,26 +186,20 @@ function P.onResults()
 			end
 		end
 	end
-	if mats == 0 and #rows > 0 then return end -- not ours (someone else's search answered first): keep waiting
-	S.waiting = nil
+	if mats == 0 and #rows > 0 then -- not ours (someone else's search answered first): keep waiting
+		if G.tracing then G.trace("ANSWER browse list, %d rows, none a material: not ours, still waiting", #rows) end
+		return
+	end
+	G.release("materials")
 	S.answers = (S.answers or 0) + 1
 	S.lastGot = got
+	if G.tracing then G.trace("ANSWER materials: %d rows, %d materials named, %d with a price", #rows, mats, got) end
 	AnswerArrived(w.house)
 end
 
-local driver = CreateFrame("Frame")
-driver:Hide()
-driver:SetScript("OnUpdate", function() P.update() end)
-
-Core.on("AUCTION_HOUSE_SHOW", function()
-	S.open, S.waiting, S.nextAt = true, nil, 0
-	driver:Show()
-	P.update()
-end)
-Core.on("AUCTION_HOUSE_CLOSED", function()
-	S.open, S.waiting = false, nil
-	driver:Hide()
-end)
+G.add(P.update)
+G.onOpen(function() S.open, S.nextAt = true, 0 end)
+G.onClose(function() S.open = false end)
 Core.on("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() P.onResults() end)
 
 -- chat -------------------------------------------------------------------------------

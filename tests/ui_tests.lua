@@ -17,7 +17,7 @@ P.note(10940, 144, 100, "faction"); P.note(10939, 504, 10, "faction"); P.note(10
 for _, s in ipairs(Core.SETTINGS) do Core.set(s.key, s.default) end
 
 print("== the settings: what the options panel, the window and the commands share")
-check(#Core.SETTINGS == 8, "eight settings: margin, warm-up, price average, bait guard, two cuts, tooltip lines, minimap button")
+check(#Core.SETTINGS == 10, "ten settings: margin, warm-up, scan, price average, bait guard, two cuts, tooltip lines, minimap button, trace")
 check(Core.setting("average").default == 60 and db.average == 60, "the price average starts at a minute (the owner's choice)")
 check(Core.settingText("average") == "1 min" and Core.settingText("margin") == "20%" and Core.settingText("tooltip") == "on",
 	"a setting as text: 1 min, 20%, on")
@@ -52,9 +52,10 @@ for _, i in ipairs(cat.layout.initializers) do
 	if i.kind == "header" then headers[#headers + 1] = i.name end
 	if i.setting then order[#order + 1] = i.setting.variable end
 end
-check(kinds.slider == 6 and kinds.checkbox == 2 and kinds.button == 1, "six sliders, two tick boxes, one button")
-check(table.concat(headers, ", ") == "Buying, Material prices, Auction house cut, Display, Window", "in sections: " .. table.concat(headers, ", "))
-check(order[1] == "DISENCHANTFLIPS_MARGIN" and order[3] == "DISENCHANTFLIPS_AVERAGE" and order[8] == "DISENCHANTFLIPS_MINIMAP", "each under its own variable name, in order")
+check(kinds.slider == 6 and kinds.checkbox == 4 and kinds.button == 1, "six sliders, four tick boxes, one button")
+check(table.concat(headers, ", ") == "Buying, Material prices, Auction house cut, Display, Finding faults, Window", "in sections: " .. table.concat(headers, ", "))
+check(order[1] == "DISENCHANTFLIPS_MARGIN" and order[3] == "DISENCHANTFLIPS_SCAN" and order[4] == "DISENCHANTFLIPS_AVERAGE" and order[9] == "DISENCHANTFLIPS_MINIMAP"
+	and order[10] == "DISENCHANTFLIPS_TRACE", "each under its own variable name, in order")
 local all = true
 for _, s in ipairs(Core.SETTINGS) do
 	local st = W.settings.byVar["DISENCHANTFLIPS_" .. s.key:upper()]

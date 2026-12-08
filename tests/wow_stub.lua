@@ -210,7 +210,8 @@ function ClearOverrideBindings(owner) W.overrides = {} end
 ChatFontSmall = {}
 Enum = {
 	AuctionHouseSortOrder = { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4, TimeRemaining = 5 },
-	AuctionHouseError = { NotEnoughMoney = 0, HigherBid = 1, ItemNotFound = 4, DatabaseError = 2 },
+	-- (DF) the numbers of AuctionHouseEnumsDocumentation, forever branch 1.60.1 (Item Sniper's stub had DatabaseError as 2)
+	AuctionHouseError = { NotEnoughMoney = 0, HigherBid = 1, BidIncrement = 2, BidOwn = 3, ItemNotFound = 4, IsBusy = 7, Unavailable = 8, DatabaseError = 10 },
 	ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 },
 	TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }, -- (DF) TooltipInfoSharedDocumentation, forever branch 1.60.1
 	AuctionHouseFilter = { UncommonQuality = 8, RareQuality = 9, EpicQuality = 10 }, -- (DF) AuctionHouseEnumsDocumentation
@@ -230,8 +231,12 @@ GameTooltip = setmetatable({
 -- (DF) items as the game names them ------------------------------------------
 -- the link the game would give an item ("|cff1eff00|Hitem:15210::::::::::|h[Raider Shortsword]|h|r"); W.itemIDOf reads
 -- an ID back from a number, an "item:" string or a link
-function W.link(id)
+-- (a random suffix, as the game writes it: the 7th field of the link, and "of ..." after the name)
+function W.link(id, suffix)
 	local it = W.items[id]
+	if suffix and suffix ~= 0 then
+		return "|cffffffff|Hitem:" .. id .. "::::::" .. suffix .. ":::::|h[" .. (it and it.name or "?") .. " of Suffix " .. suffix .. "]|h|r"
+	end
 	return "|cffffffff|Hitem:" .. id .. "::::::::::|h[" .. (it and it.name or "?") .. "]|h|r"
 end
 function W.itemIDOf(x)
@@ -678,6 +683,31 @@ local function readable(key)
 	return ah.itemLevels[key.itemID] == nil or ah.resultKey == nil or ah.resultKey[key.itemID] == nil or ah.resultKey[key.itemID] == keyStr(key)
 end
 ah.searchKey = {} -- itemID -> the key the client last searched with (Refresh* reuses it)
+-- (DF) Gear with random suffixes: a listing row may carry `suffix`; the browse gives one row per item key (itemID, the
+-- item's level, the suffix), and a search of a key lists that suffix's auctions only (the cleared key, level 0 and
+-- suffix 0: every one, as the sell search does). The rows a search found are kept per key (ah.keyResults[key text]),
+-- and read back only with the key they were asked with.
+ah.keyResults, ah.keyOf = {}, {}
+local function keyRows(itemID, key)
+	local out = {}
+	local cleared = (key.itemLevel or 0) == 0 and (key.itemSuffix or 0) == 0
+	for _, r in ipairs(ah.listings[itemID] or {}) do
+		if cleared or (r.suffix or 0) == (key.itemSuffix or 0) then
+			local c = {}; for k, v in pairs(r) do c[k] = v end; out[#out + 1] = c
+		end
+	end
+	return out
+end
+local function sortedKeyRows(key)
+	local rows = {}
+	for i, r in ipairs(ah.keyResults[key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)] or {}) do rows[#rows + 1] = r; r._i = i end
+	table.sort(rows, function(a, b)
+		local x, y = a.buyout or 1e12, b.buyout or 1e12
+		if x ~= y then return x < y end
+		return a._i < b._i
+	end)
+	return rows
+end
 
 -- listings: commodity -> list of {unitPrice, quantity, owner}; item -> list of {auctionID, buyout, quantity}
 function ah.setCommodity(itemID, rows) ah.listings[itemID] = rows end
@@ -748,19 +778,27 @@ function ah.step()
 				if ah.pageSize then ah.shown[p.itemID] = ah.pageSize end
 				ah.resultKey = ah.resultKey or {}
 				ah.resultKey[p.itemID] = p.hk
+				local gear = not W.items[p.itemID].commodity
+				if gear and p.key then -- (DF) the rows of this key only
+					snap = p.hits and keyRows(p.itemID, p.key) or {}
+					ah.keyOf[p.hk] = p.key
+				end
 				if ah.twoStep ~= false and W.items[p.itemID].commodity then
 					twoStep = snap
 					ah.results[p.itemID] = {}
-				elseif ah.itemRowsLate and not W.items[p.itemID].commodity then
+				elseif ah.itemRowsLate and gear then
 					-- ah.itemRowsLate = seconds: an item that is not stackable is answered with no rows; they come
 					-- that much later, with ITEM_SEARCH_RESULTS_ADDED
 					ah.results[p.itemID] = {}
+					ah.keyResults[p.hk] = {}
 					ah.pending[#ah.pending + 1] = { at = W.now + ah.itemRowsLate, kind = "call", fn = function()
 						ah.results[p.itemID] = snap
+						ah.keyResults[p.hk] = snap
 						W.fire("ITEM_SEARCH_RESULTS_ADDED", p.key or { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
 					end }
 				else
 					ah.results[p.itemID] = snap
+					if gear then ah.keyResults[p.hk] = snap end
 				end
 			end
 			if p.kind == "call" then
@@ -827,6 +865,18 @@ function ah.step()
 				W.fire("COMMODITY_PURCHASED", p.itemID, p.qty)
 			elseif p.kind == "bid" then
 				W.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
+				-- (DF) ah.resend: after your buyout the server sends the item's rows again, unasked (quick start,
+				-- section 5: ITEM_SEARCH_RESULTS_UPDATED), for every key of the item the client holds
+				if ah.resend then
+					for hk, key in pairs(ah.keyOf) do
+						if key.itemID == p.itemID and ah.keyResults[hk] then
+							ah.keyResults[hk] = keyRows(p.itemID, key)
+							W.fire("ITEM_SEARCH_RESULTS_UPDATED", key, p.auctionID)
+						end
+					end
+				end
+			elseif p.kind == "browseadded" then
+				W.fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", p.added)
 			elseif p.kind == "biderror" then
 				W.fire("AUCTION_HOUSE_SHOW_ERROR", Enum.AuctionHouseError.ItemNotFound)
 			elseif p.kind == "dberror" then
@@ -845,7 +895,7 @@ function ah.step()
 					end
 				end
 			else
-				W.fire("ITEM_SEARCH_RESULTS_UPDATED", (ah.itemLevels[p.itemID] ~= nil and p.key) or { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
+				W.fire("ITEM_SEARCH_RESULTS_UPDATED", p.key or { itemID = p.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) -- (DF: the key that was searched)
 			end
 			if p.kind ~= "rows" then W.fire("AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED") end
 		else
@@ -917,6 +967,70 @@ C_AuctionHouse = {
 		if W.now - ah.lastSend < ah.throttle then W.throttleViolations = (W.throttleViolations or 0) + 1; return end
 		ah.lastSend = W.now + budgetExtra(); ah.readyFired = false
 		local found = {}
+		-- (DF) a browse with filters, as the game's own window sends it (AuctionHouseBrowseQuery, forever branch
+		-- 1.60.1): minLevel / maxLevel (required level; 0 or nil: no limit at that end), filters (the quality ones:
+		-- Enum.AuctionHouseFilter.PoorQuality = 6 is quality 0, and so on), itemClassFilters ({ classID = ... }),
+		-- sorts (Price: by lowest price, cheapest first unless reversed). One row per item key: gear with random
+		-- suffixes has a row per suffix. Pages of ah.browsePageSize rows (50); the rest with RequestMoreBrowseResults,
+		-- answered with AUCTION_HOUSE_BROWSE_RESULTS_ADDED and the rows added.
+		-- ah.browseIgnoresLevels: the level limits are not applied. ah.browseLog: every such query, for the tests.
+		if q.itemClassFilters or q.filters or (q.minLevel or 0) > 0 or (q.maxLevel or 0) > 0 then
+			ah.sends = (ah.sends or 0) + 1
+			ah.sendLog = ah.sendLog or {}
+			ah.sendLog[#ah.sendLog + 1] = { t = W.now, itemID = 0, name = "SendBrowseQuery", minLevel = q.minLevel, maxLevel = q.maxLevel }
+			ah.browseLog = ah.browseLog or {}
+			ah.browseLog[#ah.browseLog + 1] = { t = W.now, query = q }
+			local classes, quals
+			for _, f in ipairs(q.itemClassFilters or {}) do classes = classes or {}; classes[f.classID] = true end
+			for _, f in ipairs(q.filters or {}) do if f >= 6 and f <= 12 then quals = quals or {}; quals[f - 6] = true end end
+			local lo, hi = q.minLevel or 0, q.maxLevel or 0
+			if ah.browseIgnoresLevels then lo, hi = 0, 0 end
+			for id, rows in pairs(ah.listings) do
+				local it = W.items[id]
+				local req = it and it.minLevel or 0
+				if it and not it.commodity and (not classes or classes[it.classID or 7]) and (not quals or quals[it.quality or 1])
+					and (lo <= 0 or req >= lo) and (hi <= 0 or req <= hi)
+					and (q.searchString == "" or it.name:lower():find(q.searchString:lower(), 1, true)) then
+					local bySuffix = {}
+					for _, r in ipairs(rows) do
+						local sfx = r.suffix or 0
+						local g = bySuffix[sfx]
+						if not g then
+							g = { itemKey = { itemID = id, itemLevel = it.ilvl or 0, itemSuffix = sfx, battlePetSpeciesID = 0 }, totalQuantity = 0, minPrice = nil, containsOwnerItem = false }
+							bySuffix[sfx] = g
+							found[#found + 1] = g
+						end
+						g.totalQuantity = g.totalQuantity + (r.quantity or 1)
+						local price = r.buyout or r.bid -- (an auction with no buyout shows its bid)
+						if price and (not g.minPrice or price < g.minPrice) then g.minPrice = price end
+						if r.own then g.containsOwnerItem = true end
+					end
+				end
+			end
+			for _, g in ipairs(found) do g.minPrice = g.minPrice or 0 end
+			local sort = q.sorts[1]
+			if sort and sort.sortOrder == Enum.AuctionHouseSortOrder.Price and not ah.browseUnsorted then
+				table.sort(found, function(a, b)
+					if a.minPrice ~= b.minPrice then if sort.reverseSort then return a.minPrice > b.minPrice end return a.minPrice < b.minPrice end
+					if a.itemKey.itemID ~= b.itemKey.itemID then return a.itemKey.itemID < b.itemKey.itemID end
+					return a.itemKey.itemSuffix < b.itemKey.itemSuffix
+				end)
+			else
+				table.sort(found, function(a, b)
+					if a.itemKey.itemID ~= b.itemKey.itemID then return a.itemKey.itemID > b.itemKey.itemID end
+					return a.itemKey.itemSuffix < b.itemKey.itemSuffix
+				end)
+			end
+			ah.browseDF = true
+			ah.browseAll = found
+			local first = {}
+			for i = 1, math.min(ah.browsePageSize or 50, #found) do first[#first + 1] = found[i] end
+			ah.browseFull = #first >= #found
+			if ah.browseSilent then return end -- (no answer at all)
+			ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "browse", results = first }
+			return
+		end
+		ah.browseDF = false
 		if q.searchString == "" then
 			-- whole house: one row per item with its total quantity and lowest price, delivered in pages of 2
 			local ids = {}
@@ -991,6 +1105,16 @@ C_AuctionHouse = {
 		if W.now - ah.lastSend < ah.throttle then W.throttleViolations = (W.throttleViolations or 0) + 1; return end
 		ah.lastSend = W.now + budgetExtra(); ah.readyFired = false
 		local have = #ah.browse
+		if ah.browseDF then -- (DF) the next page of a browse with filters: the rows added come with ..._ADDED
+			ah.sends = (ah.sends or 0) + 1
+			ah.sendLog[#ah.sendLog + 1] = { t = W.now, itemID = 0, name = "RequestMoreBrowseResults" }
+			local added = {}
+			for i = have + 1, math.min(have + (ah.browsePageSize or 50), #ah.browseAll) do ah.browse[#ah.browse + 1] = ah.browseAll[i]; added[#added + 1] = ah.browseAll[i] end
+			ah.browseFull = #ah.browse >= #ah.browseAll
+			-- (ah.browseMoreUpdated: the whole list is announced again instead, with ..._UPDATED)
+			ah.pending[#ah.pending + 1] = ah.browseMoreUpdated and { at = W.now + 0.2, kind = "browsepage" } or { at = W.now + 0.2, kind = "browseadded", added = added }
+			return
+		end
 		for i = have + 1, math.min(have + 2, #ah.browseAll) do ah.browse[#ah.browse + 1] = ah.browseAll[i] end
 		ah.browseFull = #ah.browse >= #ah.browseAll
 		ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "browsepage" }
@@ -1007,7 +1131,10 @@ C_AuctionHouse = {
 	--  0.5 s after the quote came back, and no search could be sent while the quote was on its way)
 	IsThrottledMessageSystemReady = function() return W.now - ah.lastSend >= ah.throttle and W.now >= (ah.blockUntil or 0) end,
 	HasSearchResults = function(key) return ah.hasResults[keyStr(key)] or false end,
-	SendSearchQuery = function(key, sorts, sep) assert(sorts[1].sortOrder == 0); throttledSend("SendSearchQuery", key.itemID, key) end,
+	-- (DF: sorted by Price, as Item Sniper asks, or by Buyout, as the game's own item list asks)
+	SendSearchQuery = function(key, sorts, sep) assert(sorts[1].sortOrder == 0 or sorts[1].sortOrder == Enum.AuctionHouseSortOrder.Buyout); throttledSend("SendSearchQuery", key.itemID, key) end,
+	-- (DF) the required level of an item key (AuctionHouseDocumentation, forever branch)
+	GetItemKeyRequiredLevel = function(key) local it = W.items[key.itemID]; return it and it.minLevel or 0 end,
 	SendSellSearchQuery = function(key, sorts, sep) assert(key.itemLevel == 0 and key.itemSuffix == 0, "gear sell search needs the cleared key"); throttledSend("SendSellSearchQuery", key.itemID, key) end,
 	RefreshCommoditySearchResults = function(itemID) throttledSend("RefreshCommoditySearchResults", itemID) end,
 	RefreshItemSearchResults = function(key) throttledSend("RefreshItemSearchResults", key.itemID, key) end,
@@ -1044,11 +1171,12 @@ C_AuctionHouse = {
 		if not r then return nil end
 		return { itemID = itemID, quantity = r.quantity, unitPrice = r.unitPrice, auctionID = r.auctionID or i, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, numOwnerItems = r.own and (r.ownUnits or r.quantity) or 0, containsOwnerItem = r.own or false, containsAccountItem = false }
 	end,
-	GetNumItemSearchResults = function(key) return readable(key) and #sortedItems(key.itemID) or 0 end,
+	-- (DF) read back only with the key the rows were asked with (ah.keyResults); the link names the suffix
+	GetNumItemSearchResults = function(key) return #sortedKeyRows(key) end,
 	GetItemSearchResultInfo = function(key, i)
-		local r = readable(key) and sortedItems(key.itemID)[i]
+		local r = sortedKeyRows(key)[i]
 		if not r then return nil end
-		return { itemKey = key, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, timeLeft = 3, auctionID = r.auctionID, quantity = r.quantity or 1, itemLink = "|Hitem:" .. key.itemID .. "|h[x]|h", containsOwnerItem = r.own or false, containsAccountItem = false, containsSocketedItem = false, buyoutAmount = r.buyout, minBid = r.bid or 1 }
+		return { itemKey = key, owners = r.owner and { r.owner } or {}, totalNumberOfOwners = 1, timeLeft = 3, auctionID = r.auctionID, quantity = r.quantity or 1, itemLink = W.link(key.itemID, r.suffix), containsOwnerItem = r.own or false, containsAccountItem = false, containsSocketedItem = false, buyoutAmount = r.buyout, minBid = r.bid or 1 }
 	end,
 	StartCommoditiesPurchase = function(itemID, qty)
 		restricted("StartCommoditiesPurchase")
@@ -1280,8 +1408,23 @@ C_AuctionHouse = {
 		return false
 	end,
 	ConfirmPostItem = function() restricted("ConfirmPostItem") end,
+	-- (DF) A buyout is a request like any other: it takes the gate (quick start, section 5: one gate for every
+	-- message). W.bidThrottled counts the ones sent while it was shut; ah.bidDropWhenShut: those are lost without an
+	-- answer (what the game does then is not known). ah.bidSilent: no answer at all. The gold leaves at once
+	-- (PLAYER_MONEY); too little gold is refused with NotEnoughMoney.
 	PlaceBid = function(auctionID, amount)
 		restricted("PlaceBid")
+		ah.bids = ah.bids or {}
+		ah.bids[#ah.bids + 1] = { t = W.now, auctionID = auctionID, amount = amount, hw = W.hw }
+		local shut = W.now - ah.lastSend < ah.throttle
+		if shut then W.bidThrottled = (W.bidThrottled or 0) + 1 end
+		if shut and ah.bidDropWhenShut then return end
+		ah.lastSend = W.now + budgetExtra(); ah.readyFired = false
+		if ah.bidSilent then return end
+		if GetMoney() < amount then
+			ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "call", fn = function() W.fire("AUCTION_HOUSE_SHOW_ERROR", Enum.AuctionHouseError.NotEnoughMoney) end }
+			return
+		end
 		for itemID, rows in pairs(ah.listings) do
 			for i, r in ipairs(rows) do
 				if r.auctionID == auctionID then
@@ -1300,6 +1443,8 @@ C_AuctionHouse = {
 					end
 					ah.bought = ah.bought or {}
 					ah.bought[#ah.bought + 1] = { itemID = itemID, auctionID = auctionID, price = amount, qty = got }
+					W.money = GetMoney() - amount
+					W.fire("PLAYER_MONEY")
 					ah.pending[#ah.pending + 1] = { at = W.now + 0.2, kind = "bid", itemID = itemID, auctionID = auctionID }
 					return
 				end

@@ -2,8 +2,9 @@
 -- house, falling back to the last reading, then TradeSkillMaster; and the warm-up.
 local env = ...
 local W, check, lastChat, DF = env.W, env.check, env.lastChat, env.DF
-local P, D = DF.Prices, DF.Data
+local P, D, G = DF.Prices, DF.Data, DF.Gate
 local db = DisenchantFlipsDB
+db.scan = false -- (the scanner has its own tests, scan_tests.lua: here only the materials' reading uses the auction house)
 
 local function sends() local n = 0; for _, s in ipairs(W.ah.sendLog or {}) do if s.name == "SearchForItemKeys" then n = n + 1 end end return n end
 
@@ -66,15 +67,20 @@ print("== an answer that is not ours is left alone")
 W.run(14)
 local was = P.state.answers
 W.ah.browse = { { itemKey = { itemID = 2589, itemLevel = 5, itemSuffix = 0 }, minPrice = 50, totalQuantity = 3 } }
-P.state.waiting = { at = GetTime(), house = "faction" }
+G.take("materials", { house = "faction" })
 W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
-check(P.state.waiting ~= nil and P.state.answers == was, "a browse answer with none of the materials: still waiting for ours")
+check(G.busy() ~= nil and G.busy().who == "materials" and P.state.answers == was, "a browse answer with none of the materials: still waiting for ours")
 W.ah.browse = { { itemKey = { itemID = 11176, itemLevel = 0, itemSuffix = 0 }, minPrice = 0, totalQuantity = 0 } }
 W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
-check(P.state.waiting == nil and P.state.answers == was + 1, "an answer that names a material, even with none listed, is ours")
-P.state.waiting = { at = GetTime(), house = "faction" }
-W.run(6)
-check(P.state.waiting == nil or P.state.waiting.at > GetTime() - 5, "a missing answer is given up on after 5 s")
+check(G.busy() == nil and P.state.answers == was + 1, "an answer that names a material, even with none listed, is ours")
+W.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(P.state.answers == was + 1, "a browse answer with nothing of ours in flight is nobody's")
+local timeouts = G.state.timeouts
+G.take("materials", { house = "faction" })
+W.run(4)
+check(G.busy() ~= nil, "an answer 4 s late is still waited for")
+W.run(2)
+check((G.busy() == nil or G.busy().at > GetTime() - 5) and G.state.timeouts == timeouts + 1, "a missing answer is given up on after 5 s")
 
 print("== the auction house closes: no more requests")
 W.fire("AUCTION_HOUSE_CLOSED")
@@ -155,3 +161,4 @@ check(lastChat("Materials at the Horde AH:", true) ~= nil and lastChat("/df valu
 W.chat = {}
 W.slash("prices")
 check(lastChat("live: the average of the last 1 min", true) ~= nil, "/df prices says how far back the live price reaches")
+db.scan = true

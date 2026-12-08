@@ -16,22 +16,26 @@
 	* Material prices (/df prices), Check item IDs (/df check), Status and commands (/df help), Options (the game's
 	  Options > AddOns > Disenchant Flips), Tooltip lines on / off (/df tooltip), Minimap button shown / hidden
 	  (/df minimap).
+	* Deals (0.4.0): what the scanner is doing (Scan.statusText), and the deals it has found, the most profit first:
+	  the item, its buyout, what it is worth (after the cut; "vendor" when the vendor pays more, "TSM" when the value
+	  leans on TradeSkillMaster), and the profit. Greyed out until the warm-up is done. Hovering a row shows the item.
 
 	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
 ]]
 
 local DF = _G.DisenchantFlips
 local Core = DF.Core
-local P, V, H = DF.Prices, DF.Value, DF.House
+local P, V, H, Sc = DF.Prices, DF.Value, DF.House, DF.Scan
 
 local Win = {}
 DF.Window = Win
 
-local WIDTH, PAD = 330, 12
-local BTN_W, BTN_H = 150, 22
+local WIDTH, PAD = 380, 12
+local BTN_W, BTN_H = 175, 22
+local DEAL_ROWS, DEAL_H = 8, 16
 
 local frame = CreateFrame("Frame", "DisenchantFlipsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-frame:SetSize(WIDTH, 330)
+frame:SetSize(WIDTH, 330 + 60 + DEAL_ROWS * DEAL_H)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
 frame:SetMovable(true)
@@ -226,12 +230,122 @@ Button("tooltip", "Tooltip lines", PAD, -290, nil, "The disenchant value and the
 Button("minimap", "Minimap button", COL2, -290, nil, "The Disenchant Flips button on the edge of the minimap (/df minimap on|off).",
 	function() Core.set("minimap", not Core.get("minimap")) end)
 
+-- the deals ------------------------------------------------------------------------------
+local DEALS_Y = -322
+Heading("Deals", DEALS_Y)
+local scanText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+scanText:SetPoint("TOPLEFT", PAD, DEALS_Y - 14)
+scanText:SetWidth(WIDTH - 2 * PAD)
+scanText:SetJustifyH("LEFT")
+scanText:SetJustifyV("TOP")
+Win.scanLabel = scanText
+
+-- the columns: the item, then three amounts, right-aligned
+local NAME_W, MONEY_W = WIDTH - 2 * PAD - 3 * 64, 64
+local function Cells(parent, font)
+	local c = {}
+	c.name = parent:CreateFontString(nil, "OVERLAY", font)
+	c.name:SetPoint("LEFT", 0, 0)
+	c.name:SetWidth(NAME_W)
+	c.name:SetJustifyH("LEFT")
+	if c.name.SetWordWrap then c.name:SetWordWrap(false) end
+	for i, k in ipairs({ "buyout", "worth", "profit" }) do
+		c[k] = parent:CreateFontString(nil, "OVERLAY", font)
+		c[k]:SetPoint("LEFT", NAME_W + (i - 1) * MONEY_W, 0)
+		c[k]:SetWidth(MONEY_W)
+		c[k]:SetJustifyH("RIGHT")
+	end
+	return c
+end
+local head = CreateFrame("Frame", nil, frame)
+head:SetSize(WIDTH - 2 * PAD, DEAL_H)
+head:SetPoint("TOPLEFT", PAD, DEALS_Y - 44)
+local headCells = Cells(head, "GameFontNormalSmall")
+headCells.name:SetText("Item")
+headCells.buyout:SetText("Buyout")
+headCells.worth:SetText("Worth")
+headCells.profit:SetText("Profit")
+
+local QUALITY_COLOR = { [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee" }
+
+-- a deal's name as the list shows it: the name from its link (with its random suffix), in its quality's colour, and
+-- where its worth comes from when that is not live prices
+function Win.dealName(d)
+	local name = (type(d.link) == "string" and d.link:match("%[(.-)%]")) or d.name or ("item " .. tostring(d.itemID))
+	local tag = ""
+	if d.best == "vendor" then tag = " |cffbbbbbb(vendor)|r"
+	elseif d.source == "tsm" or d.kind == "tsm" then tag = " |cffbbbbbb(TSM)|r"
+	elseif d.kind == "last" then tag = " |cffbbbbbb(older prices)|r" end
+	return "|c" .. (QUALITY_COLOR[d.quality] or "ffffffff") .. name .. "|r" .. tag
+end
+
+Win.dealRows = {}
+for i = 1, DEAL_ROWS do
+	local row = CreateFrame("Button", nil, frame)
+	row:SetSize(WIDTH - 2 * PAD, DEAL_H)
+	row:SetPoint("TOPLEFT", PAD, DEALS_Y - 44 - i * DEAL_H)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.cells = Cells(row, "GameFontHighlightSmall")
+	row:SetScript("OnEnter", function(self)
+		local d = self.deal
+		if not d then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if d.link then GameTooltip:SetHyperlink(d.link) else GameTooltip:SetText(d.name or "?", 1, 1, 1) end
+		GameTooltip:AddLine(("Buyout %s. Worth %s (%s). Profit %s."):format(Core.money(d.buyout), Core.money(d.worth),
+			d.best == "vendor" and "at a vendor" or V.sourceText(d), Core.money(d.profit)), 0.9, 0.9, 0.9, true)
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row:Hide()
+	Win.dealRows[i] = row
+end
+
+-- the scanner's state, and how many deals there are
+function Win.scanText(list, warm)
+	list = list or Sc.list()
+	if warm == nil then warm = P.warmState() end
+	local n = #list
+	local second
+	if n == 0 then
+		second = "No deals at the moment."
+	else
+		second = ("%d deal%s%s."):format(n, n == 1 and "" or "s", n > DEAL_ROWS and (", the best " .. DEAL_ROWS .. " shown") or "")
+		if not warm then second = second .. " |cff999999Greyed out until the warm-up is done (" .. P.warmText() .. ").|r" end
+	end
+	return Sc.statusText() .. "\n" .. second
+end
+
+local function ShowDeals()
+	local list, warm = Sc.list(), P.warmState()
+	scanText:SetText(Win.scanText(list, warm))
+	for i, row in ipairs(Win.dealRows) do
+		local d = list[i]
+		row.deal = d
+		if d then
+			local c = row.cells
+			c.name:SetText(Win.dealName(d))
+			c.buyout:SetText(Core.money(d.buyout))
+			c.worth:SetText(Core.money(d.worth))
+			c.profit:SetText(Core.money(d.profit))
+			local shade = warm and 1 or 0.5
+			row.grey = not warm
+			for _, k in ipairs({ "name", "buyout", "worth", "profit" }) do c[k]:SetTextColor(shade, shade, shade) end
+			if warm then c.profit:SetTextColor(0.25, 1, 0.25) end
+			row:Show()
+		else
+			row:Hide()
+		end
+	end
+end
+Win.showDeals = ShowDeals
+
 -- showing it ---------------------------------------------------------------------------
 function Win.refresh()
 	if not frame:IsShown() or not Core.db() then return end
 	versionText:SetText("v" .. Core.version())
 	status:SetText(Win.statusText())
 	valueText:SetText(Win.valueText(Win.item))
+	ShowDeals()
 	local mode = H.mode()
 	for _, m in ipairs({ "auto", "faction", "neutral" }) do
 		local b = Win.buttons[m]

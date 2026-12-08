@@ -3,8 +3,9 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.3.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
-minimap button; the new name); the scanner (0.4.0) is next. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
+Status: 0.4.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+minimap button; the new name; the scanner and the Deals list); press to buy (0.5.0) is next. Nothing has been tested in
+the game yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -156,8 +157,23 @@ Checked against the API documentation **[doc]**:
     query.
   - 11 bands is about 11 requests a round, 11 to 15 seconds at one request a second. A band whose materials are
     worth too little to pay out is skipped.
-- **A hit gets a detailed search** (`SendSellSearchQuery`). Its auctions at or under max buy are cached, best profit
-  first, ready for the press.
+- **A hit gets a detailed search.** Its auctions at or under max buy are cached, best profit first, ready for the
+  press. **As built (0.4.0):** the search is of the browse row's own key (`SendSearchQuery(key, sorts, false)`, and
+  `RefreshItemSearchResults(key)` once the client holds the key), which is what the game's own Buy tab sends when a row
+  is clicked **[doc: Blizzard_AuctionHouseUI]**. A browse row is one item, item level and suffix, so each suffix version
+  is its own row and its own search; `SendSellSearchQuery` with a cleared key is not needed.
+- **As built (0.4.0), from the client's own code [doc]:**
+  - The auction house goes by **required level** on Forever (`AuctionHouse_ShouldUseRequiredLevel()` returns true in
+    `Blizzard_AuctionHouseUI/Camelot`), and its level boxes send 0 when empty, so 0 is "no limit": the first band asks
+    0 to 10, the last 56 to 0.
+  - `AuctionHouseItemClassFilter` is `{ classID, subClassID?, inventoryType? }`. The addon sends `{ classID = 2 }` and
+    `{ classID = 4 }`; the game's own window always names a subclass, so class alone is by the documentation only.
+  - More rows of a browse arrive with `AUCTION_HOUSE_BROWSE_RESULTS_ADDED(addedBrowseResults)`.
+  - A band is read up to `Value.rowBuy`: the dearest of green armor, green weapon and blue from its table row, after
+    the cut and the margin. An item worth more than that for another reason (the vendor pays more; TSM's `Destroy` for a
+    purple or a low blue) is found only while it is listed at or under that price.
+  - A hit whose row has the same lowest price and count as when it was searched is searched again after a minute, not
+    every round; a setting that moves prices has every hit read again.
 - **Not `ReplicateItems`** for now: its cooldown and size on Forever are not measured, and its rows carry no auction
   number to buy with.
 - **Disenchant Flips runs by itself** (the owner's choice): a separate addon, not used at the same time as Item Sniper,
@@ -198,7 +214,7 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.1.0 (built) | Skeleton (`.toc`, core, saved settings, `/df`). The disenchant table as data. Material prices: one `SearchForItemKeys` for all materials while the auction house is open, AvgMinListed over the readings, the house cut by zone. A tooltip line on any green or blue: "Disenchant: ~3g 68s after cut", from live material prices (the last reading and its age away from the auction house; TSM's `Destroy`, marked as such, only where there is none). `/df value <item>`. |
 | 0.2.0 (built) | The owner's asks: **the Disenchant Flips window**, every feature on a button (an item's value by dropping it on a slot, material prices, the item ID check, which house counts, tooltip lines, minimap button); **an options panel** in the game's Options > AddOns (every setting as a slider or tick box); a **minimap button**; the material price average over **1 minute** (a setting). |
 | 0.3.0 (built) | **Renamed to Disenchant Flips** (the owner's choice): folder, `.toc`, global table, saved settings, `/df`. |
-| 0.4.0 | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, disenchant value, profit, band). Nothing is bought yet. A trace option. |
+| 0.4.0 (built) | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, worth, profit). Nothing is bought yet. A trace (`/df trace on`). The request gate shared by the scanner and the materials' reading (`Gate.lua`). |
 | 0.5.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
 | 0.6.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
 | 0.7.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
@@ -218,8 +234,13 @@ The numbers after the newest built one move up when something is added in betwee
 Small tests before building on them:
 
 1. Does `SendBrowseQuery` with `minLevel` / `maxLevel` filter by **required level**? Do the quality and class filters
-   work? Does the Price sort come back cheapest first?
-2. Does one browse row's `minPrice` cover every random-suffix version of the item?
+   work? Does the Price sort come back cheapest first? **The client's code says required level, and 0 for no limit
+   [doc]; the scanner (0.4.0) is built on that. Still to see in the game:** `/df trace on` writes the first rows of
+   each band with their quality, item level and required level, counts the rows from outside the levels asked, and
+   says when rows are not cheapest first (the scanner then reads every row of the band instead of stopping early).
+2. Does one browse row's `minPrice` cover every random-suffix version of the item? **By the documentation a row is one
+   item key (item, item level, suffix), so no: one row per version. The trace shows each row's key.** Does a search of
+   that key list only that version, and does `{ classID = 2 }` with no subclass return every weapon?
 3. Does `/cast Disenchant` with `/use <bag> <slot>` from a secure button disenchant the item? What is the spell's ID?
 4. A few dozen disenchants logged: required level or item level, and the real chances.
 5. `/dump TSM_API.GetCustomPriceValue("Destroy", "i:<itemID of a green>")`: does TSM's Forever version give a value, and

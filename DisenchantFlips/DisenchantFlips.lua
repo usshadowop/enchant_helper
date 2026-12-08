@@ -14,6 +14,9 @@
 	0.3.0: renamed from Enchant Helper (the owner's choice): the folder, the global table, the saved settings
 	(DisenchantFlipsDB: the game keeps them in a file named after the folder, so the old ones do not carry over), the
 	commands (/df; /eh still works). A copy of the old addon left installed is named in chat.
+	0.4.0: the scanner (Scan.lua) and the Deals list in the window: every level band browsed for weapons and armor
+	listed under what they are worth, each hit's auctions read. One auction house request at a time, through Gate.lua,
+	which also keeps the trace (/df trace). Nothing is bought yet.
 
 	The owner's rules, for every version: this is Forever, not Classic; never the whisper sound; live auction house data
 	beats TradeSkillMaster's, which only fills a gap.
@@ -37,6 +40,8 @@ DF.DEFAULTS = {
 	cutFaction = 5,   -- your faction's auction house takes this % of a sale
 	cutNeutral = 15,  -- the neutral one (Booty Bay, Gadgetzan, Everlook) takes this %
 	tooltip = true,   -- the lines on item tooltips
+	scan = true,      -- look through the auction house for deals while it is open (Scan.lua, 0.4.0)
+	trace = false,    -- write down every auction house request and answer (Gate.lua, 0.4.0)
 	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)
 	window = {},      -- where the window was left (Window.lua): point, relative point, x, y
 	prices = {},      -- material readings, per house (Prices.lua)
@@ -140,6 +145,8 @@ Core.SETTINGS = {
 		tip = "How far under an item's disenchant value (after the auction house's cut) it is worth buying at. 20% to start with." },
 	{ key = "warmup", section = "Buying", name = "Warm-up", unit = "s", min = 0, max = 1800, step = 30,
 		tip = "How long the auction house's material prices must have been read, with no break of more than 5 minutes, before anything is bought (buying comes in a later version). 3 minutes to start with." },
+	{ key = "scan", section = "Buying", name = "Scan for deals", kind = "boolean",
+		tip = "While the auction house is open, look through its weapons and armor, level band by level band, for ones listed under what they are worth disenchanted (or at a vendor). About one request a second. The deals show in the window (/df)." },
 	{ key = "average", section = "Material prices", name = "Price average", unit = "s", min = 15, max = 600, step = 15,
 		tip = "A material's live price is the average of its readings this recent (one every 15 seconds while the auction house is open). When there are none that recent, the last price read counts, with its age. 1 minute to start with." },
 	{ key = "guard", section = "Material prices", name = "Bait guard", unit = "%", min = 0, max = 90, step = 5,
@@ -154,6 +161,8 @@ Core.SETTINGS = {
 		get = function(db) return db.minimap.show and true or false end,
 		set = function(db, v) db.minimap.show = v end,
 		tip = "The Disenchant Flips button on the edge of the minimap. Left-click: the window. Right-click: these options. Drag it to move it." },
+	{ key = "trace", section = "Finding faults", name = "Trace", kind = "boolean",
+		tip = "Write down every auction house request, answer, deal and press, to show what the game really does. Kept in the saved settings file (DisenchantFlipsTrace) at /reload or logout; /df trace show prints the last lines. Off unless you are asked for it." },
 }
 local byKey = {}
 for _, s in ipairs(Core.SETTINGS) do
