@@ -1,0 +1,11 @@
+<Bindings>
+	<!-- Loaded by the client by itself (never list this file in the .toc).
+	     A binding's body runs as a hardware (key) event, which is what C_AuctionHouse.PlaceBid needs
+	     (HasRestrictions in Blizzard's API documentation). One keystroke, one press: no runOnUp. -->
+	<Binding name="DISENCHANTFLIPS_BUY" category="ADDONS">
+		DisenchantFlips_BuyPressed(keystate)
+	</Binding>
+	<Binding name="DISENCHANTFLIPS_WINDOW" category="ADDONS">
+		DisenchantFlips_WindowPressed()
+	</Binding>
+</Bindings>

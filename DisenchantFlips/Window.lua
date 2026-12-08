@@ -18,14 +18,17 @@
 	  (/df minimap).
 	* Deals (0.4.0): what the scanner is doing (Scan.statusText), and the deals it has found, the most profit first:
 	  the item, its buyout, what it is worth (after the cut; "vendor" when the vendor pays more, "TSM" when the value
-	  leans on TradeSkillMaster), and the profit. Greyed out until the warm-up is done. Hovering a row shows the item.
+	  leans on TradeSkillMaster), and the profit. A row a press would not buy right now is greyed out (the warm-up is
+	  not done, a limit, a TSM value: Buy.why; the row's tooltip says which). Hovering a row shows the item.
+	* Buying (0.5.0): the Buy button buys the best deal, as the bound key does; a click on a row buys that row. Beside
+	  it: what the next press buys (or why it buys nothing), the key, the wheel, and what the session spent.
 
 	Each button runs the same code as its command, so they always agree. Not checked in the game yet.
 ]]
 
 local DF = _G.DisenchantFlips
 local Core = DF.Core
-local P, V, H, Sc = DF.Prices, DF.Value, DF.House, DF.Scan
+local P, V, H, Sc, Buy = DF.Prices, DF.Value, DF.House, DF.Scan, DF.Buy
 
 local Win = {}
 DF.Window = Win
@@ -35,7 +38,7 @@ local BTN_W, BTN_H = 175, 22
 local DEAL_ROWS, DEAL_H = 8, 16
 
 local frame = CreateFrame("Frame", "DisenchantFlipsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-frame:SetSize(WIDTH, 330 + 60 + DEAL_ROWS * DEAL_H)
+frame:SetSize(WIDTH, 330 + 60 + DEAL_ROWS * DEAL_H + 66)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
 frame:SetMovable(true)
@@ -293,9 +296,22 @@ for i = 1, DEAL_ROWS do
 		if d.link then GameTooltip:SetHyperlink(d.link) else GameTooltip:SetText(d.name or "?", 1, 1, 1) end
 		GameTooltip:AddLine(("Buyout %s. Worth %s (%s). Profit %s."):format(Core.money(d.buyout), Core.money(d.worth),
 			d.best == "vendor" and "at a vendor" or V.sourceText(d), Core.money(d.profit)), 0.9, 0.9, 0.9, true)
+		local why = Buy.why(d)
+		if why then
+			GameTooltip:AddLine("Not bought: " .. why .. ".", 1, 0.5, 0.5, true)
+		else
+			GameTooltip:AddLine("Click to buy this one.", 0.25, 1, 0.25, true)
+		end
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	-- a click is a hardware event: it may buy (Buy.lua)
+	row:SetScript("OnClick", function(self)
+		local d = self.deal
+		if not d then return end
+		local ok, why = Buy.buy(d, "row")
+		if not ok then Core.Print("Not bought: %s.", tostring(why)) end
+	end)
 	row:Hide()
 	Win.dealRows[i] = row
 end
@@ -310,7 +326,13 @@ function Win.scanText(list, warm)
 		second = "No deals at the moment."
 	else
 		second = ("%d deal%s%s."):format(n, n == 1 and "" or "s", n > DEAL_ROWS and (", the best " .. DEAL_ROWS .. " shown") or "")
-		if not warm then second = second .. " |cff999999Greyed out until the warm-up is done (" .. P.warmText() .. ").|r" end
+		if not warm then
+			second = second .. " |cff999999Greyed out until the warm-up is done (" .. P.warmText() .. ").|r"
+		else
+			local greyed = 0
+			for i = 1, math.min(n, DEAL_ROWS) do if Buy.why(list[i]) then greyed = greyed + 1 end end
+			if greyed > 0 then second = second .. " |cff999999A greyed-out one is not bought: hover it for why.|r" end
+		end
 	end
 	return Sc.statusText() .. "\n" .. second
 end
@@ -327,10 +349,11 @@ local function ShowDeals()
 			c.buyout:SetText(Core.money(d.buyout))
 			c.worth:SetText(Core.money(d.worth))
 			c.profit:SetText(Core.money(d.profit))
-			local shade = warm and 1 or 0.5
-			row.grey = not warm
+			-- (grey: a press would not buy it right now)
+			row.grey = Buy.why(d) ~= nil
+			local shade = row.grey and 0.5 or 1
 			for _, k in ipairs({ "name", "buyout", "worth", "profit" }) do c[k]:SetTextColor(shade, shade, shade) end
-			if warm then c.profit:SetTextColor(0.25, 1, 0.25) end
+			if not row.grey then c.profit:SetTextColor(0.25, 1, 0.25) end
 			row:Show()
 		else
 			row:Hide()
@@ -339,6 +362,33 @@ local function ShowDeals()
 end
 Win.showDeals = ShowDeals
 
+-- buying -----------------------------------------------------------------------------------
+local BUY_Y = DEALS_Y - 44 - (DEAL_ROWS + 1) * DEAL_H - 6
+local nextText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+nextText:SetPoint("TOPLEFT", PAD, BUY_Y)
+nextText:SetWidth(WIDTH - 2 * PAD)
+nextText:SetJustifyH("LEFT")
+nextText:SetJustifyV("TOP")
+Win.nextLabel = nextText
+local buyButton = CreateFrame("Button", "DisenchantFlipsBuyButton", frame, "UIPanelButtonTemplate")
+buyButton:SetSize(130, 28)
+buyButton:SetPoint("TOPLEFT", PAD, BUY_Y - 28)
+buyButton:SetText("Nothing to buy")
+buyButton:SetScript("OnClick", function() Buy.press("button") end) -- (a click is a hardware event: it may buy)
+Tip(buyButton, "Buy", "Buys the deal with the most profit that may be bought right now: one a click. The same as the key bound under Esc > Options > Keybindings > AddOns (/df key F8), and as a tick of the mouse wheel when that is turned on (/df wheel on). A click on a row of the list buys that row. Nothing is bought before the warm-up is done, over the limits (/df cap), or on a TradeSkillMaster value unless that is ticked in the options.")
+Win.buyButton = buyButton
+local buyText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+buyText:SetPoint("TOPLEFT", PAD + 130 + 8, BUY_Y - 29)
+buyText:SetWidth(WIDTH - 2 * PAD - 130 - 8)
+buyText:SetJustifyH("LEFT")
+buyText:SetJustifyV("TOP")
+Win.buyLabel = buyText
+local function ShowBuying()
+	buyButton:SetText(Buy.buttonText())
+	nextText:SetText(Buy.nextText())
+	buyText:SetText(Buy.sessionText())
+end
+
 -- showing it ---------------------------------------------------------------------------
 function Win.refresh()
 	if not frame:IsShown() or not Core.db() then return end
@@ -346,6 +396,7 @@ function Win.refresh()
 	status:SetText(Win.statusText())
 	valueText:SetText(Win.valueText(Win.item))
 	ShowDeals()
+	ShowBuying()
 	local mode = H.mode()
 	for _, m in ipairs({ "auto", "faction", "neutral" }) do
 		local b = Win.buttons[m]
@@ -389,4 +440,5 @@ end)
 
 Core.onSet(function() Win.refresh() end)
 for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ZONE_CHANGED_NEW_AREA" }) do Core.on(e, function() Win.refresh() end) end
+Core.on("PLAYER_MONEY", function() Win.refresh() end)
 Core.command("window", function() Win.toggle() end)

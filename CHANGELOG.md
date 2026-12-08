@@ -3,9 +3,68 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.4.0
+## 0.5.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Press to buy: the addon now buys.** The scanner finds the deals; each press buys one, the deal with the most profit
+first. The game lets no addon buy without a press, as with Item Sniper.
+
+- **What counts as a press:**
+  - **A key.** Bind it under Esc > Options > Keybindings > AddOns ("Disenchant Flips: buy the best deal"), or type
+    `/df key F8` (any key name; `/df key none` unbinds). One keystroke buys one item.
+  - **The Buy button** at the bottom of the window. It shows what the next press costs ("Buy: 3s"); the line above it
+    says what will be bought, or why nothing is.
+  - **A click on a row of the Deals list** buys that row, not the best one.
+  - **The mouse wheel**, if you turn it on ("Mouse wheel buys" in the options, or `/df wheel on`; off to start with,
+    as in Item Sniper). While the auction house is open every tick is a press and the wheel does not zoom the camera;
+    lists and chat still scroll. The wheel is given back when the auction house closes.
+- **One purchase at a time.** A press while one is on its way does nothing. While it is on its way the scan waits.
+  Then chat says "Bought ... for ...: worth ..., ... profit", or "Not bought: ..., that auction is gone" when someone
+  was faster. **What you buy comes by mail**, as with Item Sniper.
+- **What is never bought** (such a deal stays on the list, greyed out; hover it for the reason):
+  - anything before the warm-up is done;
+  - a deal whose worth leans on **TradeSkillMaster** (marked TSM: purples, blues under item level 20, a material the
+    auction house has never listed). Your rule: live data beats TSM's. "Buy on TradeSkillMaster values" in the
+    options turns that on if you want it;
+  - a deal resting on material prices read more than half an hour ago;
+  - a deal that costs more than **Most for one item** (`/df cap item <gold>`), or that would take the session past
+    **Most per session** (`/df cap session <gold>`; a session is login to logout or `/reload`). 0 means no limit;
+  - a deal that makes less than **Least profit** (`/df minprofit <silver>`; 0 to start with);
+  - anything you cannot pay for, and your own auctions.
+- **I set the limits to 20 gold for one item and 200 gold per session to start with.** That is my guess at a seat belt,
+  not your decision: this version has never run in the game, and a wrong value (one odd material price) could
+  otherwise cost a lot in a few presses. Change them to what suits you, or set them to 0.
+- **What was bought is remembered** (the item, what you paid, what it was worth, which auction house, when; the last
+  1000). `/df bought` lists the last ten and the session's total. The disenchant step (0.6.0) will work from this
+  list.
+- `/df buy off` stops all buying (presses do nothing); `/df buy` alone says how things stand: the key, the limits,
+  what the session spent, what the next press would buy.
+- New in the options, under Buying: Buy at a press, Mouse wheel buys, Most for one item, Most per session, Least
+  profit, Buy on TradeSkillMaster values.
+
+Watch for (none of this could be checked without the game):
+- **The first purchase.** Start with something cheap: click a cheap row, or lower the item limit (`/df cap item 1`).
+  Does chat say "Bought", does the gold go, does the item come by mail, does it leave the list?
+- **A press that seems to do nothing.** The addon sends the buyout the moment you press, even if the game is still
+  busy with the scan's last request (Item Sniper does the same). If the game ignores such a press, you will see no
+  "Bought" and, 3 seconds later, "The auction house did not answer the buyout". If that happens often, tell me: the
+  fix is for the scan to stand back while there is something to buy. A trace (`/df trace on`) shows it: every press
+  is written down with the state of the game's request gate.
+- **The key binding** shows under Esc > Options > Keybindings > AddOns, and `/df key F8` survives a `/reload`.
+- **A deal the vendor pays more for** can make as little as 1 copper. If such purchases annoy you, set a least profit
+  (`/df minprofit 50` is 50 silver).
+- The window is taller again (the Buy button is at the bottom).
+- The scanner's open questions from 0.4.0 still stand; if the list was wrong there, do not buy from it.
+
+Not tested in the game: all of it. The buying call and its answers are the ones Item Sniper uses for gear.
+
+Saved settings: kept. Six new settings and the list of purchases (`bought`). Going back to 0.4.0 works; it ignores
+them.
+
+## 0.4.0
+
+Build: `7b622a8` ([zip](https://github.com/usshadowop/enchant_helper/archive/7b622a8aafdd602ddd850ea7ebc04c44a50d2cc1.zip))
 
 **The scanner: the addon now looks through the auction house for weapons and armor that cost less than they are worth
 disenchanted, and lists them. It still buys nothing** (that is 0.5.0).

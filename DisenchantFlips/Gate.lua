@@ -15,6 +15,8 @@
 	  (quick start, "Throttle and request budget"). Routine scanning keeps to it; a purchase does not wait for it.
 	* Gate.claimList(who) / releaseList(who): the browse list belongs to `who` until it lets go. The scanner holds it
 	  while it reads a band's pages, so the materials' reading (which answers through the same list) waits for the band.
+	* Gate.hold(seconds) / Gate.unhold(): a purchase is on its way (Buy.lua): nothing of ours is sent until it is
+	  answered. A request already in flight keeps its answer.
 	* Gate.add(fn): fn runs every frame while the auction house is open, in the order added (Prices.lua first: the
 	  materials' reading goes before the scanner).
 
@@ -33,7 +35,7 @@ DF.Gate = G
 G.TIMEOUT = 5   -- seconds: an answer not here by then is given up on
 G.PACE = 1.0    -- seconds between routine requests
 
-local S = { open = false, busy = nil, list = nil, lastSend = -100, sent = 0, timeouts = 0 }
+local S = { open = false, busy = nil, list = nil, lastSend = -100, sent = 0, timeouts = 0, holdUntil = nil }
 G.state = S
 
 function G.isOpen() return S.open end
@@ -54,8 +56,17 @@ function G.free()
 	if not S.open then return false end
 	G.expire()
 	if S.busy then return false end
+	if S.holdUntil then
+		if GetTime() < S.holdUntil then return false end
+		S.holdUntil = nil
+	end
 	return C_AuctionHouse.IsThrottledMessageSystemReady() and true or false
 end
+
+-- a purchase is on its way: nothing else is sent for this long, or until unhold
+function G.hold(seconds) S.holdUntil = GetTime() + seconds end
+function G.unhold() S.holdUntil = nil end
+function G.held() return S.holdUntil ~= nil and GetTime() < S.holdUntil end
 
 function G.paced()
 	return GetTime() - S.lastSend >= G.PACE and G.free()
@@ -98,7 +109,7 @@ function G.onOpen(fn) onOpen[#onOpen + 1] = fn end
 function G.onClose(fn) onClose[#onClose + 1] = fn end
 
 Core.on("AUCTION_HOUSE_SHOW", function()
-	S.open, S.busy, S.list = true, nil, nil
+	S.open, S.busy, S.list, S.holdUntil = true, nil, nil, nil
 	if G.tracing then G.trace("AUCTION_HOUSE_SHOW (%s)", DF.House.text()) end
 	driver:Show()
 	for _, fn in ipairs(onOpen) do fn() end
@@ -106,7 +117,7 @@ Core.on("AUCTION_HOUSE_SHOW", function()
 end)
 Core.on("AUCTION_HOUSE_CLOSED", function()
 	if not S.open then return end -- (in case the game says it more than once)
-	S.open, S.busy, S.list = false, nil, nil -- (no answer comes once it is closed)
+	S.open, S.busy, S.list, S.holdUntil = false, nil, nil, nil -- (no answer comes once it is closed)
 	driver:Hide()
 	if G.tracing then G.trace("AUCTION_HOUSE_CLOSED") end
 	for _, fn in ipairs(onClose) do fn() end

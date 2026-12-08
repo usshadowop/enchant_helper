@@ -1410,7 +1410,7 @@ C_AuctionHouse = {
 	ConfirmPostItem = function() restricted("ConfirmPostItem") end,
 	-- (DF) A buyout is a request like any other: it takes the gate (quick start, section 5: one gate for every
 	-- message). W.bidThrottled counts the ones sent while it was shut; ah.bidDropWhenShut: those are lost without an
-	-- answer (what the game does then is not known). ah.bidSilent: no answer at all. The gold leaves at once
+	-- answer (what the game does then is not known; ah.bidDropSays: it says so). ah.bidSilent: no answer at all. The gold leaves at once
 	-- (PLAYER_MONEY); too little gold is refused with NotEnoughMoney.
 	PlaceBid = function(auctionID, amount)
 		restricted("PlaceBid")
@@ -1418,7 +1418,11 @@ C_AuctionHouse = {
 		ah.bids[#ah.bids + 1] = { t = W.now, auctionID = auctionID, amount = amount, hw = W.hw }
 		local shut = W.now - ah.lastSend < ah.throttle
 		if shut then W.bidThrottled = (W.bidThrottled or 0) + 1 end
-		if shut and ah.bidDropWhenShut then return end
+		if shut and ah.bidDropWhenShut then
+			-- (ah.bidDropSays: the game names the loss, AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED)
+			if ah.bidDropSays then ah.pending[#ah.pending + 1] = { at = W.now + 0.05, kind = "call", fn = function() W.fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED") end } end
+			return
+		end
 		ah.lastSend = W.now + budgetExtra(); ah.readyFired = false
 		if ah.bidSilent then return end
 		if GetMoney() < amount then

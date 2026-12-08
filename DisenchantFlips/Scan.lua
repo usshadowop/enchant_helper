@@ -14,7 +14,7 @@
 	4. Each hit gets a detailed search of its key, as the game's own Buy tab does when a row is clicked
 	   (SendSearchQuery, or RefreshItemSearchResults for a key searched before; answered at ITEM_SEARCH_RESULTS_UPDATED,
 	   read with GetItemSearchResultInfo). Every auction with a buyout at or under the buy price, and not your own, is
-	   a deal: kept with its auction number, ready for the press that buys it (Buy.lua).
+	   a deal: kept with its auction number, ready for the press that buys it (Buy.lua, 0.5.0).
 	5. A hit whose row has not changed (the same lowest price and count) is not searched again for a minute: its deals
 	   stand. A key that is no longer a hit loses its deals. A deal nobody has confirmed for 3 minutes goes.
 
@@ -369,7 +369,7 @@ function Sc.update()
 	end
 	RetryLoading()
 	if G.busy() then return end
-	if DF.Buy and DF.Buy.holding() then return end -- (a purchase is on its way: the gate is its)
+	if G.held() then return end -- (a purchase is on its way, Buy.lua: nothing else goes out until it is answered)
 	if S.phase == "page" then
 		if G.paced() then SendMore() end
 		return
@@ -543,10 +543,12 @@ end, "/df scan on|off: look through the auction house for deals while it is open
 Core.command("deals", function()
 	local list = Sc.list()
 	local warm = P.warmState()
+	local Buy = DF.Buy
 	Print("%d deal(s)%s:", #list, warm and "" or " (the warm-up is not done: nothing is bought yet)")
 	for i, d in ipairs(list) do
 		if i > 15 then Print("  ... and %d more", #list - 15) break end
-		Print("  %s: buyout %s, worth %s (%s), profit %s", d.link or d.name or ("item " .. d.itemID), Core.money(d.buyout), Core.money(d.worth),
-			d.best == "vendor" and "vendor" or V.sourceText(d), Core.money(d.profit))
+		local why = warm and Buy and Buy.why(d) or nil -- (why a press would pass it over; the warm-up is said once, above)
+		Print("  %s: buyout %s, worth %s (%s), profit %s%s", d.link or d.name or ("item " .. d.itemID), Core.money(d.buyout), Core.money(d.worth),
+			d.best == "vendor" and "vendor" or V.sourceText(d), Core.money(d.profit), why and (". Not bought: " .. why) or "")
 	end
 end, "/df deals: the deals found, in chat")

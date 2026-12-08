@@ -2,8 +2,8 @@
 	Disenchant Flips  -  the core: namespace, saved settings, events, the slash command (loaded first; see the .toc)
 
 	An auction house addon for World of Warcraft: Forever (not Classic). It works out what weapons and armor are worth
-	disenchanted, from the auction house's live prices of the materials, and (from later versions) finds the ones listed
-	for less, buys them at a key press and disenchants them. docs/PLAN.md has the plan, docs/CODE-OVERVIEW.md the map of
+	disenchanted, from the auction house's live prices of the materials, finds the ones listed for less, buys them at
+	a key press, and (from a later version) disenchants them. docs/PLAN.md has the plan, docs/CODE-OVERVIEW.md the map of
 	the code, docs/WOW-ADDON-QUICKSTART.md what is known about the client.
 
 	0.1.0: the disenchant table (Data.lua), which auction house you are at and its cut (House.lua), the materials' prices
@@ -17,6 +17,8 @@
 	0.4.0: the scanner (Scan.lua) and the Deals list in the window: every level band browsed for weapons and armor
 	listed under what they are worth, each hit's auctions read. One auction house request at a time, through Gate.lua,
 	which also keeps the trace (/df trace). Nothing is bought yet.
+	0.5.0: press to buy (Buy.lua, Bindings.xml): a bound key, the window's Buy button, a click on a deal's row, or the
+	mouse wheel buys one deal a press, after the warm-up and within the limits (one item, a session, least profit).
 
 	The owner's rules, for every version: this is Forever, not Classic; never the whisper sound; live auction house data
 	beats TradeSkillMaster's, which only fills a gap.
@@ -34,7 +36,7 @@ DF.Core = Core
 -- ignores what it does not know.
 DF.DEFAULTS = {
 	margin = 20,      -- % under the disenchant value (after the cut) an item is worth buying at (the owner's choice)
-	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea; buying comes later)
+	warmup = 180,     -- seconds of live material readings before anything is bought (the owner's idea)
 	average = 60,     -- seconds: a material's live price is the average of its readings this recent (the owner's choice, 0.2.0)
 	guard = 20,       -- bait guard: a material reading more than this % under the median of those readings is left out
 	cutFaction = 5,   -- your faction's auction house takes this % of a sale
@@ -42,6 +44,13 @@ DF.DEFAULTS = {
 	tooltip = true,   -- the lines on item tooltips
 	scan = true,      -- look through the auction house for deals while it is open (Scan.lua, 0.4.0)
 	trace = false,    -- write down every auction house request and answer (Gate.lua, 0.4.0)
+	buy = true,       -- a press (the bound key, the Buy button, a wheel tick) buys the best deal (Buy.lua, 0.5.0)
+	wheel = false,    -- every tick of the mouse wheel is a press while the auction house is open (off, as in Item Sniper)
+	capItem = 20,     -- gold: the most a press spends on one item (0: no limit)
+	capSession = 200, -- gold: the most spent in one session, login to logout or /reload (0: no limit)
+	minProfit = 0,    -- silver: a deal that makes less than this is listed, not bought
+	buyTSM = false,   -- buy deals whose worth leans on TradeSkillMaster too (off: the owner's rule, live data beats TSM's)
+	bought = {},      -- what was bought (Buy.lua): { t, itemID, link, paid, worth, best, house, ... }, the last 1000
 	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)
 	window = {},      -- where the window was left (Window.lua): point, relative point, x, y
 	prices = {},      -- material readings, per house (Prices.lua)
@@ -144,9 +153,21 @@ Core.SETTINGS = {
 	{ key = "margin", section = "Buying", name = "Margin", unit = "%", min = 0, max = 95, step = 1,
 		tip = "How far under an item's disenchant value (after the auction house's cut) it is worth buying at. 20% to start with." },
 	{ key = "warmup", section = "Buying", name = "Warm-up", unit = "s", min = 0, max = 1800, step = 30,
-		tip = "How long the auction house's material prices must have been read, with no break of more than 5 minutes, before anything is bought (buying comes in a later version). 3 minutes to start with." },
+		tip = "How long the auction house's material prices must have been read, with no break of more than 5 minutes, before anything is bought. Deals found before that are listed, greyed out. 3 minutes to start with." },
 	{ key = "scan", section = "Buying", name = "Scan for deals", kind = "boolean",
 		tip = "While the auction house is open, look through its weapons and armor, level band by level band, for ones listed under what they are worth disenchanted (or at a vendor). About one request a second. The deals show in the window (/df)." },
+	{ key = "buy", section = "Buying", name = "Buy at a press", kind = "boolean",
+		tip = "A press buys the deal with the most profit: the key bound under Esc > Options > Keybindings > AddOns (or /df key F8), the Buy button in the window, or a click on a deal's row (that one). The game lets no addon buy without a press. Off: presses do nothing." },
+	{ key = "wheel", section = "Buying", name = "Mouse wheel buys", kind = "boolean",
+		tip = "While the auction house is open, every tick of the mouse wheel is a press (and the wheel does not zoom the camera). Lists and chat still scroll. Off to start with." },
+	{ key = "capItem", section = "Buying", name = "Most for one item", unit = "g", money = 10000, zero = "no limit", min = 0, max = 1000, step = 1,
+		tip = "A deal that costs more than this many gold is listed, not bought. 0: no limit. 20 gold to start with: a guard against a wrong value. Raise it if your deals cost more." },
+	{ key = "capSession", section = "Buying", name = "Most per session", unit = "g", money = 10000, zero = "no limit", min = 0, max = 10000, step = 10,
+		tip = "Once this many gold have been spent since you logged in (or reloaded), nothing more is bought. 0: no limit. 200 gold to start with." },
+	{ key = "minProfit", section = "Buying", name = "Least profit", unit = "silver", money = 100, min = 0, max = 1000, step = 1,
+		tip = "In silver. A deal that makes less than this is listed, not bought. 0 to start with: anything worth more than it costs (a deal the vendor pays more for can make as little as 1 copper)." },
+	{ key = "buyTSM", section = "Buying", name = "Buy on TradeSkillMaster values", kind = "boolean",
+		tip = "A deal whose worth leans on TradeSkillMaster (purples, blues under item level 20, a material the auction house has never listed) is marked (TSM) and listed, not bought. Tick this to buy those too. TSM's figures are older than the auction house's own." },
 	{ key = "average", section = "Material prices", name = "Price average", unit = "s", min = 15, max = 600, step = 15,
 		tip = "A material's live price is the average of its readings this recent (one every 15 seconds while the auction house is open). When there are none that recent, the last price read counts, with its age. 1 minute to start with." },
 	{ key = "guard", section = "Material prices", name = "Bait guard", unit = "%", min = 0, max = 90, step = 5,
@@ -184,6 +205,11 @@ function Core.settingText(key, value)
 	local s = byKey[key]
 	if value == nil then value = Core.get(key) end
 	if s.kind == "boolean" then return value and "on" or "off" end
+	if s.money then
+		-- an amount of money (kept in gold or silver): "20g", "1g 50s"; `zero` when 0 means no limit
+		if s.zero and (tonumber(value) or 0) <= 0 then return s.zero end
+		return Core.money((tonumber(value) or 0) * s.money)
+	end
 	if s.unit == "s" then return Core.duration(value) end
 	return tostring(value) .. (s.unit or "")
 end

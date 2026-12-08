@@ -3,9 +3,9 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.4.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
-minimap button; the new name; the scanner and the Deals list); press to buy (0.5.0) is next. Nothing has been tested in
-the game yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
+Status: 0.5.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+minimap button; the new name; the scanner and the Deals list; press to buy); one-press disenchant (0.6.0) is next.
+Nothing has been tested in the game yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -215,7 +215,7 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.2.0 (built) | The owner's asks: **the Disenchant Flips window**, every feature on a button (an item's value by dropping it on a slot, material prices, the item ID check, which house counts, tooltip lines, minimap button); **an options panel** in the game's Options > AddOns (every setting as a slider or tick box); a **minimap button**; the material price average over **1 minute** (a setting). |
 | 0.3.0 (built) | **Renamed to Disenchant Flips** (the owner's choice): folder, `.toc`, global table, saved settings, `/df`. |
 | 0.4.0 (built) | The scanner and a **Deals** list in the window: band browses, detailed searches of hits, a list (item, buyout, worth, profit). Nothing is bought yet. A trace (`/df trace on`). The request gate shared by the scanner and the materials' reading (`Gate.lua`). |
-| 0.5.0 | **Press to buy:** a key binding and the mouse wheel while the auction house is open; `PlaceBid` on the best cached deal, only after the warm-up; a spending cap per session and per item; never your own auctions; a list of what was bought. |
+| 0.5.0 (built) | **Press to buy:** a key binding, the window's Buy button, a click on a deal's row, and the mouse wheel while the auction house is open (off to start with); `PlaceBid` on the best cached deal, one at a time, only after the warm-up; limits per item (20g to start with) and per session (200g), a least profit; deals valued by TSM listed, not bought, unless ticked; never your own auctions; a saved list of what was bought. |
 | 0.6.0 | **One-press disenchant** of what was bought, and the disenchant log (section 5). |
 | 0.7.0 | **Ledger:** gold spent against the materials it gave (valued at their prices), profit per band. |
 | any time | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
@@ -252,6 +252,12 @@ Small tests before building on them:
    Dust 144c, Greater Magic Essence 504c and Small Glimmering Shard 454c, the table gives the bracers 4s 44c, against
    TSM's 4s 40c (within 1%; the prices were read at different times). All three item IDs were confirmed in the game.
 
+6. **Buying (0.5.0), to see in the game:** does a buyout sent while the game's request gate is still shut (the scan's
+   last request less than about half a second ago) go through, wait, or get dropped? The press sends it at once, as
+   Item Sniper's does; the trace writes the gate's state at every press and what came back. If such presses are lost,
+   the scan must stand back while there is something to buy. Also: that bought gear comes by mail (seen with Item
+   Sniper), and what a row of several pieces looks like after one piece is bought.
+
 ## 10. The owner's decisions
 
 - **Margin:** 20% under the disenchant value after the cut (a setting, `/df margin`).
@@ -268,3 +274,8 @@ Small tests before building on them:
 - **TSM comparison** (Dec 8, 2026): agreed (how our disenchant value compares with TSM's, item by item). The owner then
   restated the goal ("automatically look through AH postings for dis-enchantable items and find good deals to purchase
   and dis-enchant and flip"), so the scanner goes first unless the owner says otherwise.
+- **Not decided by the owner (0.5.0, the builder's choices, to confirm or change):** the limits a press works within
+  start at 20 gold for one item and 200 gold per session; deals whose worth leans on TSM are listed but not bought
+  unless "Buy on TradeSkillMaster values" is ticked (from the rule that live data beats TSM's); a deal resting on
+  material prices more than half an hour old is not bought; the mouse wheel starts off; one keystroke is one purchase
+  (the key's release is not a second press).

@@ -16,7 +16,7 @@
 	3. "tsm": TradeSkillMaster's DBMarket, for a material never read here (nobody had it listed, or never at this house).
 	4. nil: no price; an item that needs it gets no disenchant value.
 
-	The warm-up (the owner's idea): buying (a later version) waits until a house has had readings for `warmup` seconds
+	The warm-up (the owner's idea): buying (Buy.lua) waits until a house has had readings for `warmup` seconds
 	(180) in a row. A gap of more than 5 minutes between readings (P.GAP) starts it again; a quick trip to the mailbox
 	does not. The gap is its own figure, not the price average: with the average at a minute, every trip to the mailbox
 	would start the warm-up again.
