@@ -27,7 +27,7 @@ DF.DisenchantWindow = Dw
 local WIDTH, PAD, ROWS, ROW_H = 400, 12, 8, 16
 
 local frame = CreateFrame("Frame", "DisenchantFlipsDisenchantFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-frame:SetSize(WIDTH, 420)
+frame:SetSize(WIDTH, 470)
 frame:SetFrameStrata("HIGH")
 frame:SetToplevel(true)
 frame:SetMovable(true)
@@ -110,21 +110,21 @@ local which = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 which:SetPoint("LEFT", nxt, "RIGHT", 8, 0)
 Dw.whichLabel = which
 
-local lines = Text(-56, 100)
+local lines = Text(-56, 150)
 Dw.linesLabel = lines
 
 -- the queue ----------------------------------------------------------------------------------
 local head = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-head:SetPoint("TOPLEFT", PAD, -162)
+head:SetPoint("TOPLEFT", PAD, -212)
 head:SetText("To disenchant")
-local queueText = Text(-178)
+local queueText = Text(-228)
 Dw.queueLabel = queueText
 
 Dw.rows = {}
 for i = 1, ROWS do
 	local row = CreateFrame("Button", nil, frame)
 	row:SetSize(WIDTH - 2 * PAD, ROW_H)
-	row:SetPoint("TOPLEFT", PAD, -196 - (i - 1) * ROW_H)
+	row:SetPoint("TOPLEFT", PAD, -246 - (i - 1) * ROW_H)
 	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	row.name:SetPoint("LEFT", 0, 0)
@@ -153,7 +153,7 @@ end
 local deButton = De.button
 deButton:SetParent(frame)
 deButton:ClearAllPoints()
-deButton:SetPoint("TOPLEFT", PAD, -196 - ROWS * ROW_H - 8)
+deButton:SetPoint("TOPLEFT", PAD, -246 - ROWS * ROW_H - 8)
 deButton:SetSize(190, 26)
 deButton:Show()
 Tip(deButton, "Disenchant next", "One press disenchants the first item of the list (the oldest purchase in your bags). The game lets no addon cast a spell by itself, so each disenchant is a press: this button, or a key (/df dekey F9). What it gave is written down: to its session, and to the item's own drop rates (/df detable). Nothing happens in combat.")
@@ -164,7 +164,7 @@ keyText:SetWidth(WIDTH - 2 * PAD - 198)
 keyText:SetJustifyH("LEFT")
 Dw.keyLabel = keyText
 
-local ratesText = Text(-196 - ROWS * ROW_H - 44)
+local ratesText = Text(-246 - ROWS * ROW_H - 44)
 Dw.ratesLabel = ratesText
 
 -- showing it ---------------------------------------------------------------------------------

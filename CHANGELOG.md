@@ -3,9 +3,47 @@
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
-## 0.9.0
+## 0.10.0
 
 Build: newest on main ([zip](https://github.com/usshadowop/enchant_helper/archive/refs/heads/main.zip))
+
+**Your report: session 1 said "Disenchanted 7 of 7" but "Materials made: none yet", so its potential profit was only
+what you spent. And your ask: count the sales the Auctions tab shows as "Sold ... Incoming Amount" before their mail
+comes.** Saved settings gained one table (`pending`); older settings load as they are.
+
+- **Why no materials were counted (most likely).** With auto loot, a disenchant opens and closes a loot window, and
+  0.9.0 stopped listening when it closed. The game's "You receive loot" lines seem to come just after that, so none
+  were heard. The reading now goes on 2 seconds past the window.
+- **A second way to read them: your bags.** The addon now notes how many of each dust, essence and shard you have
+  when you press, and counts what the bags gained after the disenchant. That is used when no loot line reads, so a
+  chat line in an unexpected form no longer loses the materials. The chat line then ends "(read from your bags)".
+- **If nothing reads either way**, the chat line says "no materials seen in chat or in your bags", shows up to three
+  loot lines that did not read (send me those), and says how to add the materials by hand.
+- **Adding materials by hand**, for session 1: `/df addmats 1 auctions` adds every dust, essence and shard you have
+  up on the auction house (listed and sold, as the Auctions tab last showed them) to session 1. Or one at a time:
+  `/df addmats 1 4 Soul Dust` (a minus count takes some off). Sales already counted that no session had made are
+  then given to that session. Use `auctions` once, and only when those auctions all came from that session.
+- **Sold, gold on its way.** Whenever you open the Auctions tab at the auction house, the addon reads your sold
+  materials there ("Sold: ... Incoming Amount") and shows them in the session as "Sold, gold on its way". They count
+  in the **potential profit** at once. When you take the mail's gold (about an hour later), they move to **Sold** and
+  the **profit**, once, never twice. `/df sales` lists what is on its way.
+- A fix found while testing: a sale mail whose gold never came (bags full, say) could be counted as the next mail in
+  its place. It is now dropped after 10 seconds.
+- The Sessions & disenchant window is a little taller, so its extra lines fit.
+
+What to watch for:
+- Open the Auctions tab once per visit to have your sold auctions read; the addon does not ask for the list itself.
+- The incoming amount is taken as the tab shows it (the row's buyout). If a stack of several sells, check that
+  "gold on its way" matches the tab; if it is a multiple of it, tell me.
+- When you disenchant, the chat line should list the materials. If one says "(read from your bags)", the loot lines
+  still did not read: send me one of them.
+
+Not tested in the game: all of it (733 checks on the test client). Saved settings: new table `pending`; sessions may
+gain `added` (materials added by hand).
+
+## 0.9.0
+
+Build: `71ba530` ([zip](https://github.com/usshadowop/enchant_helper/archive/71ba5306d7477b3b1c093dcef5c11838215dc76b.zip))
 
 **Your ask: numbered sessions that end when tapped out or with an End session button, a window to disenchant what a
 session bought, the value of the materials it made, profit from what sells, and your own drop rates per item. Also

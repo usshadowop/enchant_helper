@@ -63,6 +63,7 @@ DF.DEFAULTS = {
 	bought = {},      -- what was bought (Buy.lua): { t, itemID, link, paid, worth, best, house, session, de, mats, ... }, the last 1000
 	sessions = {},    -- the numbered sessions (Session.lua, 0.9.0); sessionOpen: the open one's number
 	sales = {},       -- material sales counted to sessions (Session.lua, 0.9.0)
+	pending = {},     -- sold auctions of materials whose gold is on its way, read from the Auctions tab (Session.lua, 0.10.0)
 	detable = {},     -- what each item gave disenchanted (Disenchant.lua, 0.9.0): [itemID] = { n, mats = { [matID] = { n, c } }, ... }
 	ownRates = 0,     -- disenchants of an item after which its own results replace the guide table (0: never; 0.9.0)
 	minimap = { show = true, angle = 225 }, -- the minimap button (Minimap.lua): shown?, where on the edge (degrees, 0 = east)

@@ -22,6 +22,11 @@
 	to its session (Session.lua) and to DisenchantFlipsDB.detable[itemID] = { n, mats = { [matID] = { n (times it
 	came), c (how many in all) } }, name, link, quality, minLevel, itemLevel, class }. Once an item has `ownRates`
 	disenchants (0: never, to start with), its own results replace the guide table in its value (Value.lua).
+
+	0.10.0, from the owner's first session in the game: seven disenchants, no materials read. With auto loot the
+	loot window opens and closes at once, and 0.9.0 stopped listening at LOOT_CLOSED; the lines most likely come just
+	after. The reading now goes on 2 s past it. And a second way: the materials' counts in the bags at the press
+	(De.matCounts) against after (BAG_UPDATE_DELAYED), used when no loot line reads. Lines that did not read are shown.
 ]]
 
 local DF = _G.DisenchantFlips
@@ -97,7 +102,8 @@ end
 
 -- the press -------------------------------------------------------------------------------
 local aim      -- the item a press is disenchanting: { entry, bag, slot, at, guid }
-local reading  -- the disenchant whose loot lines are being read: { entry, at, got, last }
+local Bags     -- (below)
+local reading  -- the disenchant whose loot lines are being read: { entry, at, got, last, before, bag, closedAt, odd }
 De.state = function() return aim, reading end
 
 local button = CreateFrame("Button", De.BUTTON, UIParent, "SecureActionButtonTemplate, UIPanelButtonTemplate")
@@ -129,6 +135,18 @@ local function Say(fmt, ...)
 	Print(fmt, ...)
 end
 
+-- how many of each material the bags hold now (0.10.0: the second way a disenchant's materials are read)
+function De.matCounts()
+	local out = {}
+	local count = C_Item and C_Item.GetItemCount or GetItemCount
+	if not count then return out end
+	for id in pairs(D.MATS) do
+		local ok, n = pcall(count, id)
+		out[id] = (ok and type(n) == "number" and not Core.IsSecret(n)) and n or 0
+	end
+	return out
+end
+
 -- does a bag slot still hold what was aimed at? (bags sorted, the item moved or equipped meanwhile: no)
 local function StillThere(t)
 	if C_Container.GetContainerItemID(t.bag, t.slot) ~= t.entry.itemID then return false end
@@ -158,7 +176,7 @@ button:SetScript("PreClick", function(self)
 		return
 	end
 	Aim(t.bag, t.slot)
-	aim = { entry = t.entry, bag = t.bag, slot = t.slot, at = GetTime() }
+	aim = { entry = t.entry, bag = t.bag, slot = t.slot, at = GetTime(), before = De.matCounts() }
 end)
 
 -- the log ----------------------------------------------------------------------------------
@@ -219,19 +237,49 @@ local function Learn(e)
 	end
 end
 
+-- what the bags gained of each material since the press (nothing lost counts)
+Bags = function(r)
+	if not r.before then return nil end
+	local now, gained, any = De.matCounts(), {}, false
+	for id, c in pairs(now) do
+		local d = c - (r.before[id] or 0)
+		if d > 0 then gained[id], any = d, true end
+	end
+	local changed = false
+	for id, c in pairs(gained) do if (r.bag or {})[id] ~= c then changed = true end end
+	r.bag = gained
+	return any, changed
+end
+
 -- the loot lines of a disenchant are all in (or never came): it counts
 local function Finish()
 	local r = reading
 	if not r then return end
 	reading = nil
 	local e = r.entry
-	if not r.got then e.deUnread = true end
+	-- (the chat lines when they came; otherwise what the bags gained since the press)
+	if not r.got then
+		Bags(r)
+		for id, c in pairs(r.bag or {}) do e.mats[id] = c end
+		r.got = next(e.mats) ~= nil
+		r.byBags = r.got
+	end
+	e.deUnread = (not r.got) or nil
 	DF.Session.addDisenchant(e, e.mats)
 	if r.got then Learn(e) end
 	local parts = {}
 	for id, c in pairs(e.mats or {}) do parts[#parts + 1] = ("%s x%d"):format(D.MATS[id] or tostring(id), c) end
 	table.sort(parts)
-	Print("Disenchanted %s: %s.", e.link or e.name or ("item " .. tostring(e.itemID)), #parts > 0 and table.concat(parts, ", ") or "no materials seen in chat")
+	Print("Disenchanted %s: %s%s.", e.link or e.name or ("item " .. tostring(e.itemID)),
+		#parts > 0 and table.concat(parts, ", ") or "no materials seen in chat or in your bags",
+		r.byBags and " (read from your bags)" or "")
+	if not r.got then
+		for i, line in ipairs(r.odd or {}) do
+			if i > 3 then break end
+			Print("  A loot line that did not read: %s", line)
+		end
+		Print("  /df addmats %d <count> <material> adds what it gave to its session by hand.", e.session or 0)
+	end
 	if DF.DisenchantWindow then DF.DisenchantWindow.refresh() end
 end
 De.finish = Finish
@@ -248,12 +296,17 @@ Core.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, guid, spellID)
 	if unit ~= "player" or not IsDisenchant(spellID) then return end
 	-- (only the cast our press started: its GUID, from UNIT_SPELLCAST_START; a Disenchant cast by hand is not counted)
 	if not aim or aim.done or GetTime() - aim.at > De.AIM or not aim.guid or aim.guid ~= guid then return end
-	Finish()
+	local before = aim.before or De.matCounts()
+	if reading then
+		-- (the last disenchant's materials are in the bags by now, and this one's not yet: they are not this one's)
+		Finish()
+		for id, c in pairs(De.matCounts()) do if c > (before[id] or 0) then before[id] = c end end
+	end
 	aim.done = true
 	local e = aim.entry
 	aim = nil
 	e.de, e.mats = time(), {}
-	reading = { entry = e, at = GetTime(), got = false }
+	reading = { entry = e, at = GetTime(), got = false, before = before }
 	-- (the aim has done its work: a stray press must not use that bag slot again)
 	if not InCombatLockdown() then Clear() end
 	if DF.DisenchantWindow then DF.DisenchantWindow.refresh() end
@@ -262,16 +315,36 @@ end)
 Core.on("PLAYER_REGEN_DISABLED", function() Clear() end)
 -- (auto loot off: the disenchant opens a loot window, and its lines come as the window is emptied)
 Core.on("LOOT_OPENED", function() if reading then reading.looting = true end end)
-Core.on("LOOT_CLOSED", function() if reading and reading.looting then Finish() end end)
+-- (0.10.0: the loot lines can come just after the window closes, so the reading goes on 2 s past it)
+Core.on("LOOT_CLOSED", function()
+	if reading and reading.looting then reading.looting, reading.closedAt = false, GetTime() end
+end)
+local function Open(r, now)
+	return r.looting or now - r.at <= De.WAIT or (r.closedAt and now - r.closedAt <= 3)
+end
 Core.on("CHAT_MSG_LOOT", function(msg)
 	local r = reading
-	if not r or (not r.looting and GetTime() - r.at > De.WAIT) then return end
+	if not r or not Open(r, GetTime()) then return end
 	local id, n = De.parseLoot(msg)
-	if not id or not D.MATS[id] then return end
+	if not id then
+		if type(msg) == "string" and not Core.IsSecret(msg) and msg:find("|Hitem:") then
+			r.odd = r.odd or {}
+			if #r.odd < 3 then r.odd[#r.odd + 1] = msg:gsub("|", "||") end
+		end
+		return
+	end
+	if not D.MATS[id] then return end
 	r.entry.mats[id] = (r.entry.mats[id] or 0) + n
 	r.got, r.last = true, GetTime()
 end)
--- (all lines in: 2 s after the last, or De.WAIT after the cast)
+-- (the bags gaining a material keep the reading going too)
+Core.on("BAG_UPDATE_DELAYED", function()
+	local r = reading
+	if not r or r.got or not Open(r, GetTime()) then return end
+	local any, changed = Bags(r)
+	if any and changed then r.last = GetTime() end
+end)
+-- (all in: 2 s after the last line, bag change or closed loot window, or De.WAIT after the cast)
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function()
 	local r = reading
@@ -279,7 +352,12 @@ ticker:SetScript("OnUpdate", function()
 	local now = GetTime()
 	if r.looting then
 		if now - r.at > De.LOOTING then Finish() end
-	elseif now - r.at > De.WAIT or (r.got and now - r.last > 2) then
+		return
+	end
+	local quiet = math.max(r.last or 0, r.closedAt or 0)
+	if quiet > 0 then
+		if now - quiet > 2 then Finish() end
+	elseif now - r.at > De.WAIT then
 		Finish()
 	end
 end)

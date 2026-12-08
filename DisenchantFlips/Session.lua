@@ -19,6 +19,20 @@
 	counts nothing). The game does not say which session a sold dust came from, so a sale goes to the sessions that made
 	that material, oldest first (the owner agreed: "safe assumptions"). What the sessions did not make (bought, farmed)
 	is not counted. Kept in DisenchantFlipsDB.sales (the last Se.KEEP_SALES).
+
+	0.10.0, the owner's ask: "Can we read their sold entries from the auctions menu since even though I don't have them in
+	my inv yet they are sold and will be coming." Sold, gold on its way: the auction house's own Auctions tab keeps a
+	sold auction for about an hour ("Sold: ... Incoming Amount") before it mails the gold. Whenever that list is read
+	(OWNED_AUCTIONS_UPDATED: the game's own Auctions tab asks for it), its sold rows of materials are kept in
+	DisenchantFlipsDB.pending[auctionID] = { t, mat, count, money (the row's buyoutAmount, what the tab shows as the
+	incoming amount) }. They go to sessions the way sales do (oldest first, within what each made and has not sold) and
+	count in the potential profit, not in the profit. When the sale's mail gold is taken, Se.sale uses them up (oldest
+	first, by material and count), so nothing counts twice; a used-up row is kept (count 0) until it is Se.PENDING_DAYS
+	old, so a second read of the list does not bring it back.
+
+	Materials added by hand (0.10.0): /df addmats <session> <count> <material>, or /df addmats <session> auctions (all
+	the materials of your auctions as last read, listed and sold): for disenchants whose materials were not read. Sales
+	counted before that, that no session had made, are then given to it (Rematch).
 ]]
 
 local DF = _G.DisenchantFlips
@@ -32,8 +46,24 @@ DF.Session = Se
 Se.TAPPED = 0.05     -- a session whose limit has less than this share left is tapped out, and ends
 Se.KEEP_SALES = 500  -- sales remembered
 Se.WAIT = 10         -- seconds a taken sale mail waits for its gold to arrive
+Se.PENDING_DAYS = 31 -- days a sold auction waiting for its gold is kept (a mail lasts 30)
 
 local function db() return Core.db() end
+local function IsNum(x) return type(x) == "number" and not Core.IsSecret(x) end
+local function Pending()
+	local p = db().pending
+	if type(p) ~= "table" then p = {}; db().pending = p end
+	return p
+end
+-- the pending rows of a material (or all), oldest first, with something left
+local function PendingList(mat)
+	local list = {}
+	for key, x in pairs(Pending()) do
+		if (x.count or 0) > 0 and (not mat or x.mat == mat) then list[#list + 1] = { key = key, x = x } end
+	end
+	table.sort(list, function(a, b) if (a.x.t or 0) ~= (b.x.t or 0) then return (a.x.t or 0) < (b.x.t or 0) end return a.key < b.key end)
+	return list
+end
 function Se.list()
 	local d = db()
 	if type(d.sessions) ~= "table" then d.sessions = {} end
@@ -135,6 +165,16 @@ Se.matOf = MatOf
 function Se.sale(matID, count, money)
 	count = math.max(1, math.floor(tonumber(count) or 1))
 	money = tonumber(money) or 0
+	-- (its sold auction, read earlier from the Auctions tab, is no longer on its way)
+	local use = count
+	for _, p in ipairs(PendingList(matID)) do
+		if use <= 0 then break end
+		local x = p.x
+		local take = math.min(x.count, use)
+		x.money = math.floor((x.money or 0) * (x.count - take) / x.count + 0.5)
+		x.count, use = x.count - take, use - take
+		if x.count <= 0 then x.got = time() end
+	end
 	local each, left, given = money / count, count, {}
 	for _, s in ipairs(Se.list()) do
 		if left <= 0 then break end
@@ -195,15 +235,127 @@ Core.on("PLAYER_MONEY", function()
 		return subject ~= w.subject or (tonumber(left) or 0) < w.money
 	end
 	for _, w in ipairs(waiting) do
-		if gained >= w.money and Taken(w) then
+		-- (0.10.0: one that waited too long is dropped first: its mail's place may hold another mail by now)
+		if now - w.at > Se.WAIT then
+			-- (dropped)
+		elseif gained >= w.money and Taken(w) then
 			gained = gained - w.money
 			Se.sale(w.mat, w.count, w.money)
-		elseif now - w.at < Se.WAIT then
+		else
 			keep[#keep + 1] = w
 		end
 	end
 	waiting = keep
 end)
+
+-- sold, gold on its way -------------------------------------------------------------------------
+Se.SOLD = (Enum and Enum.AuctionStatus and Enum.AuctionStatus.Sold) or 1
+local owned  -- your auctions of materials as last read: [matID] = { listed, sold }
+function Se.owned() return owned end
+function Se.readOwned()
+	local AH = C_AuctionHouse
+	if not AH or not AH.GetNumOwnedAuctions or not AH.GetOwnedAuctionInfo then return nil end
+	local ok, num = pcall(AH.GetNumOwnedAuctions)
+	if not ok or not IsNum(num) then return nil end
+	local p, now, found = Pending(), time(), 0
+	owned = {}
+	for i = 1, num do
+		local ok2, a = pcall(AH.GetOwnedAuctionInfo, i)
+		local id = ok2 and type(a) == "table" and type(a.itemKey) == "table" and a.itemKey.itemID
+		if IsNum(id) and D.MATS[id] and IsNum(a.quantity) and a.quantity > 0 then
+			local o = owned[id] or { listed = 0, sold = 0 }
+			owned[id] = o
+			if a.status == Se.SOLD then
+				o.sold = o.sold + a.quantity
+				local key = IsNum(a.auctionID) and tostring(a.auctionID)
+				if key and not p[key] then
+					local money = IsNum(a.buyoutAmount) and a.buyoutAmount or (IsNum(a.bidAmount) and a.bidAmount) or 0
+					p[key] = { t = now, mat = id, count = a.quantity, money = money }
+					found = found + 1
+				end
+			else
+				o.listed = o.listed + a.quantity
+			end
+		end
+	end
+	for key, x in pairs(p) do
+		if now - (x.t or 0) > Se.PENDING_DAYS * 86400 then p[key] = nil end
+	end
+	Changed()
+	return found
+end
+Core.on("OWNED_AUCTIONS_UPDATED", function() Se.readOwned() end)
+
+-- the pending sales as the sessions' shares: [n] = { count, money, mats = { [matID] = count } }; what no session
+-- made is in out.other
+function Se.pendingShares()
+	local room, out = {}, { other = { count = 0, money = 0, mats = {} } }
+	for _, s in ipairs(Se.list()) do
+		room[s.n] = {}
+		for id, c in pairs(s.mats or {}) do
+			local sold = s.sold and s.sold[id]
+			room[s.n][id] = c - (sold and sold.count or 0)
+		end
+	end
+	for _, p in ipairs(PendingList()) do
+		local x = p.x
+		local left, each = x.count, (x.money or 0) / x.count
+		for _, s in ipairs(Se.list()) do
+			if left <= 0 then break end
+			local r = room[s.n][x.mat] or 0
+			if r > 0 then
+				local take = math.min(r, left)
+				room[s.n][x.mat] = r - take
+				local o = out[s.n] or { count = 0, money = 0, mats = {} }
+				out[s.n] = o
+				o.count, o.money = o.count + take, o.money + each * take
+				o.mats[x.mat] = (o.mats[x.mat] or 0) + take
+				left = left - take
+			end
+		end
+		if left > 0 then
+			local o = out.other
+			o.count, o.money = o.count + left, o.money + each * left
+			o.mats[x.mat] = (o.mats[x.mat] or 0) + left
+		end
+	end
+	return out
+end
+
+-- sales counted before a session had the materials (no session made them): given to it now, oldest first
+local function Rematch(s)
+	for _, x in ipairs(db().sales or {}) do
+		local left = x.other or 0
+		if left > 0 and (x.t or 0) >= (s.start or 0) then
+			local made = s.mats and s.mats[x.mat] or 0
+			s.sold = s.sold or {}
+			local sold = s.sold[x.mat] or { count = 0, money = 0 }
+			local room = made - sold.count
+			if room > 0 then
+				local take = math.min(room, left)
+				sold.count, sold.money = sold.count + take, sold.money + (x.money / x.count) * take
+				s.sold[x.mat] = sold
+				x.given = x.given or {}
+				x.given[s.n] = (x.given[s.n] or 0) + take
+				x.other = left - take
+			end
+		end
+	end
+end
+-- materials a session made, added by hand (count may be negative, to take some off)
+function Se.addMats(n, matID, count)
+	local s = Se.get(n)
+	if not s or not D.MATS[matID] or not IsNum(count) then return nil end
+	s.mats = s.mats or {}
+	local sold = s.sold and s.sold[matID]
+	local now = math.max(sold and sold.count or 0, (s.mats[matID] or 0) + count)
+	s.added = s.added or {}
+	s.added[matID] = (s.added[matID] or 0) + (now - (s.mats[matID] or 0))
+	s.mats[matID] = now > 0 and now or nil
+	Rematch(s)
+	Changed()
+	return now
+end
 
 -- the figures -------------------------------------------------------------------------------
 -- a session's money, as it stands: { bought, spent, expected, de, toDe, toVendor, inBags, mats (count made), unsold,
@@ -221,10 +373,15 @@ function Se.figures(n)
 		end
 	end
 	local keep = 1 - H.cut() / 100
+	local pend = Se.pendingShares()[s.n] or { count = 0, money = 0, mats = {} }
+	f.pendingCount, f.pendingMoney = pend.count, math.floor(pend.money + 0.5)
+	for _, e in ipairs(Se.items(s.n)) do
+		if e.de and e.deUnread then f.unread = (f.unread or 0) + 1 end
+	end
 	for id, c in pairs(s.mats or {}) do
 		f.made = f.made + c
 		local sold = s.sold and s.sold[id]
-		local left = c - (sold and sold.count or 0)
+		local left = c - (sold and sold.count or 0) - (pend.mats[id] or 0)
 		if left > 0 then
 			f.unsold = f.unsold + left
 			local price = P.price(id)
@@ -235,7 +392,7 @@ function Se.figures(n)
 		f.soldCount, f.soldMoney = f.soldCount + sold.count, f.soldMoney + sold.money
 	end
 	f.matsValue, f.soldMoney = math.floor(f.matsValue + 0.5), math.floor(f.soldMoney + 0.5)
-	f.potential = f.soldMoney + f.matsValue + f.leftWorth - f.spent
+	f.potential = f.soldMoney + f.pendingMoney + f.matsValue + f.leftWorth - f.spent
 	f.profit = f.soldMoney - f.spent
 	return f
 end
@@ -272,12 +429,21 @@ function Se.lines(n)
 	out[#out + 1] = ("Disenchanted %d of %d%s%s."):format(f.de, f.de + f.toDe, f.toDe > 0 and (", " .. f.toDe .. " to go") or "",
 		f.toVendor > 0 and (", " .. f.toVendor .. " for a vendor") or "")
 	out[#out + 1] = "Materials made: " .. Se.matsText(n, 4) .. "."
+	if (f.unread or 0) > 0 then
+		out[#out + 1] = ("%d disenchant%s read no materials: /df addmats %d <count> <material> adds them, or /df addmats %d auctions."):format(
+			f.unread, f.unread == 1 and "" or "s", n, n)
+	end
 	if f.made > 0 then
 		out[#out + 1] = ("Unsold materials at today's prices, after the cut: %s%s."):format(Core.money(f.matsValue),
 			f.unpriced > 0 and (" (" .. f.unpriced .. " with no price)") or "")
 	end
+	if f.pendingCount > 0 then
+		out[#out + 1] = ("Sold, gold on its way: %d for %s (your Auctions tab; it counts as profit once you take the mail's gold)."):format(
+			f.pendingCount, Core.money(f.pendingMoney))
+	end
 	out[#out + 1] = ("Sold: %d for %s. Profit so far: %s."):format(f.soldCount, Core.money(f.soldMoney), Core.money(f.profit))
-	out[#out + 1] = ("Potential profit: %s (sold, plus unsold materials at today's prices%s, minus spent)."):format(Core.money(f.potential),
+	out[#out + 1] = ("Potential profit: %s (sold%s, plus unsold materials at today's prices%s, minus spent)."):format(Core.money(f.potential),
+		f.pendingCount > 0 and ", plus sold with the gold on its way" or "",
 		f.leftWorth > 0 and ", plus what the items not yet disenchanted were worth" or "")
 	return out
 end
@@ -308,6 +474,14 @@ end, "/df session [n]: how a session stands (the open one, or number n); /df ses
 -- /df sales: the last sales counted
 Core.command("sales", function()
 	local sales = db().sales or {}
+	local pend = PendingList()
+	if #pend > 0 then
+		local total, money = 0, 0
+		for _, p in ipairs(pend) do total, money = total + p.x.count, money + (p.x.money or 0) end
+		Print("Sold, gold on its way (from your Auctions tab): %d for %s. They count as sales when you take the mail's gold.", total, Core.money(money))
+	else
+		Print("Sold, gold on its way: none read. Open the Auctions tab at the auction house to read your sold auctions.")
+	end
 	Print("Material sales counted: %d.", #sales)
 	for i = math.max(1, #sales - 9), #sales do
 		local x = sales[i]
@@ -318,3 +492,30 @@ Core.command("sales", function()
 			(x.other or 0) > 0 and #to > 0 and (", " .. x.other .. " not from a session") or "")
 	end
 end, "/df sales: the last sales of materials counted to sessions")
+
+-- /df addmats <session> <count> <material> | /df addmats <session> auctions
+Core.command("addmats", function(rest)
+	local n, what = (rest or ""):match("^%s*(%d+)%s+(.-)%s*$")
+	n = tonumber(n)
+	if not n or not Se.get(n) or what == "" then
+		Print("/df addmats <session> <count> <material>, e.g. /df addmats 1 4 Soul Dust (a minus count takes some off); /df addmats <session> auctions adds your auctions' materials.")
+		return
+	end
+	if what:lower() == "auctions" then
+		if not owned then Print("Open the Auctions tab at the auction house first, so your auctions can be read.") return end
+		local parts = {}
+		for id, o in pairs(owned) do
+			local c = o.listed + o.sold
+			if c > 0 then Se.addMats(n, id, c); parts[#parts + 1] = ("%s x%d"):format(D.MATS[id], c) end
+		end
+		table.sort(parts)
+		Print("Session %d: added %s.", n, #parts > 0 and table.concat(parts, ", ") or "nothing (no materials up for auction)")
+		return
+	end
+	local c, name = what:match("^(%-?%d+)%s+(.+)$")
+	c = tonumber(c)
+	local id = name and (MatOf(name) or (DF.Ignore and DF.Ignore.idOf and DF.Ignore.idOf(name)))
+	if not c or not id or not D.MATS[id] then Print("Not a material: %s. Write its name as in the game, e.g. Greater Magic Essence.", name or what) return end
+	local now = Se.addMats(n, id, c)
+	Print("Session %d: %s x%d made.", n, D.MATS[id], now or 0)
+end, "/df addmats <session> <count> <material>: add materials a session's disenchants made by hand (or <session> auctions)")

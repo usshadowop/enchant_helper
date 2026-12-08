@@ -2,18 +2,21 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.9.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+Written Dec 8, 2026, at **0.10.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
 0.6.0 to 0.9.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this ("Start here" below sums up 0.6.0 to 0.9.0), then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
 
-## Start here: what the Dec 8 session built (0.6.0 to 0.9.0), and how
+## Start here: what the Dec 8 session built (0.6.0 to 0.10.0), and how
 
-One session built four versions in a row from the owner's asks, on branch
+One session built five versions in a row from the owner's asks and reports, on branch
 `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`, each pushed there and fast-forwarded onto `main` (commits
-`49f4592` 0.6.0, `1eba135` 0.7.0, `ba7bf26` 0.8.0, `71ba530` 0.9.0). Every one passes the headless suite
-(`python3 tests/run.py`, 712 checks at 0.9.0) and **none has been tried in the game**. The sections "For Fable" below
+`49f4592` 0.6.0, `1eba135` 0.7.0, `ba7bf26` 0.8.0, `71ba530` 0.9.0, then 0.10.0). Every one passes the headless suite
+(`python3 tests/run.py`, 733 checks at 0.10.0). **What the game has shown (the owner's screenshot, Dec 8, at 0.9.0):**
+session 1 bought 7 items for 4g 99s 99c and the disenchant button disenchanted all 7 (counted through the cast GUID,
+so the secure button and `UNIT_SPELLCAST_*` work), but no material was read, so its potential profit was only the
+spend. 0.10.0 fixes that (below). Nothing else has been checked in the game feature by feature. The sections "For Fable" below
 go into each version file by file; this one is the overview.
 
 Other branches: `claude/enchanting-addon-quickstart-ppo2fk` (0.1.0 to 0.4.0, the plan and the quick start) and
@@ -27,6 +30,7 @@ them is missing from it.
 | 0.6.0 | Warn before buying an item TSM has no disenchant value for, or one far over TSM's; leave out the enchanter's wands; an Ignore list; a setting for how often the materials are read. | `Buy.lua`: `B.warning`, `B.ask`, `B.answer`, `B.dismiss` and a question frame (Buy anyway / Don't buy / Ignore item; the button greyed for 0.75 s). `Value.warning` (over-TSM test, `warnOverTSM` %). `Data.NO_DE_ITEMS` (wands 11287 to 11290). New `Ignore.lua` (the list window, hooked into `Scan.lua`'s `Look` and `Sc.list`). `Prices.lua`: `matsEvery`, `P.every`, `P.window`, `P.gap`. |
 | 0.7.0 | A right-click menu with Ignore; remove items from the Ignore list; the disenchant math in the tooltip; an average scan at the start and again on the scan timer. | New `Menu.lua` (the addon's own frame, not `UIDropDownMenu`: Buy this one, Ignore, the value math, the list). `Ignore.lua`: Remove per row, "Show: ignored only". `Value.breakdown` (each material's chance x count x price, then the cut, margin and profit). `Prices.lua`: average scans (below). |
 | 0.8.0 | No buying until the first average scan is done; "Warming up" then "Live" at the top of the window. | `Prices.lua`: `ScanLeft`, `P.warmState`, `P.warmLeft`, `P.liveState`. `Window.lua`: `ShowLive` (the labels beside the title, "last scan ... ago"). |
+| 0.10.0 | Report: 7 disenchants, no materials read. Ask: count sold auctions ("Sold ... Incoming Amount") before their mail. | `Disenchant.lua`: the reading goes on 2 s past `LOOT_CLOSED` (the likely cause: the lines come after the window closes with auto loot); `De.matCounts` and the bags' gain (`aim.before`, `BAG_UPDATE_DELAYED`) when no loot line reads; unread lines printed. `Session.lua`: `Se.readOwned` on `OWNED_AUCTIONS_UPDATED` → `db.pending`, `Se.pendingShares`, used up by `Se.sale`; `Se.addMats` and `/df addmats`, `Rematch`; a stale taken mail dropped first. `DisenchantWindow.lua`: 50 px taller. |
 | 0.9.0 | Numbered sessions ending at the gold limit or with End session; a disenchant window that queues the session's items; the mats' value at current prices, then real sales and profit; what each item gave, for own drop rates; the mouse wheel as a tick box. | New `Session.lua`, `Disenchant.lua`, `DisenchantWindow.lua` (below). `Buy.lua`: purchases carry their session, nothing is bought with none open, `B.sessionText`. `Value.lua`: `source = "own"`. `Window.lua`: Sessions & disenchant and End / Start session buttons, the Mouse wheel buys tick box (`DisenchantFlipsWheelBox`, writes `Core.set("wheel", ...)`). |
 
 ### The scan and average model (0.7.0, 0.8.0)
@@ -104,14 +108,18 @@ auction house shut, the question hidden with Alt-Z, TSM with no Forever data, `m
 window with auto loot off, other gold counted as a sale, numbered loot strings, moving the window in combat. 0.8.0 had
 no second read.
 
-### Not tested in the game (all of 0.6.0 to 0.9.0), the riskiest first
+### Not tested in the game, the riskiest first
 
-1. That spamming the disenchant key never equips anything and never disenchants an item that was not queued.
-2. That the loot lines match Forever's chat (a "no materials seen in chat" message means they did not).
-3. That a material sale is counted: the invoice still readable inside the `TakeInboxMoney` hook, and the 11th value
+1. That spamming the disenchant key never equips anything and never disenchants an item that was not queued (seven
+   single presses worked).
+2. That 0.10.0 reads the materials: by the loot lines (the chat line lists them) or by the bags (it ends "(read from
+   your bags)": then the lines still do not match, and the printed unread line shows why).
+3. That the Auctions tab's sold rows are read, and whether a sold row's `buyoutAmount` is the whole incoming amount
+   or a unit price (a stack of several would show it).
+4. That a material sale is counted: the invoice still readable inside the `TakeInboxMoney` hook, and the 11th value
    of `GetInboxInvoiceInfo` being the count.
-4. "Buy this one" in the right-click menu really buying (it relies on the menu's click being a hardware event).
-5. The Warming up / Live labels and the average scan line; the window's widths.
+5. "Buy this one" in the right-click menu really buying (it relies on the menu's click being a hardware event).
+6. The Warming up / Live labels and the average scan line; the window's widths.
 
 ### Known limits and open questions
 
@@ -119,8 +127,12 @@ no second read.
   given up on in the last minute of one session still counts against the next one's limit for that minute.
 - Sales go oldest first, so a session's profit can move when an older session's materials sell later.
 - Items must be taken out of the mailbox before they can be disenchanted; the addon does not empty the mailbox.
+- Sold auctions are read only when the game's own Auctions tab asks for the list; the addon sends no request.
+- `/df addmats <n> auctions` adds everything up, listed and sold: a one-time catch-up for session 1, not for routine use.
+- The bags' gain can mistake materials that arrive in the same 2 s from elsewhere (a mail taken, a trade) for the
+  disenchant's; it is used only when no loot line reads.
 - For the owner: the 200% over-TSM default; whether Buy anyway should hold until logout or for one auction; whether
-  "Buy this one" belongs in the menu; whether own rates should replace the table sooner (default 0, never); what 0.10.0
+  "Buy this one" belongs in the menu; whether own rates should replace the table sooner (default 0, never); what 0.11.0
   should be (`What to build next`, below).
 
 ## The goal, in the owner's words
@@ -138,7 +150,7 @@ press, click or mouse-wheel tick (quick start, section 3), and Disenchant is a s
 "automatic" means: the addon searches and prices everything by itself, and each purchase and each disenchant is one
 press, as in Item Sniper.
 
-## For Fable: review 0.9.0, then 0.8.0, then 0.7.0, then 0.6.0
+## For Fable: review 0.10.0 ("Start here", its row), then 0.9.0, then 0.8.0, then 0.7.0, then 0.6.0
 
 ### 0.9.0 (the owner's asks: numbered sessions, a disenchant window, profit, own drop rates, the wheel tick box)
 
@@ -290,7 +302,7 @@ Forever (then the warning is noise there).
    somehow missing (`git ls-remote --heads origin`), start from the branch whose `.toc` has the highest version and
    ask before pushing anywhere but your own branch.
 2. **Set up the tests:** `pip install lupa` (the container has no `lua5.1`), then `python3 tests/run.py`. It must end
-   `ALL TESTS PASSED` (712 checks at 0.9.0).
+   `ALL TESTS PASSED` (733 checks at 0.10.0).
 3. **Ask the owner what the game did** (below) before building on top. Their trace file is the best evidence: with
    `/df trace on`, everything the addon asks and the game answers is saved in
    `WTF\Account\<account>\SavedVariables\DisenchantFlips.lua` under `DisenchantFlipsTrace` at `/reload` or logout.
@@ -307,7 +319,8 @@ Forever (then the warning is noise there).
 | 0.6.0 | The owner's asks: a question before buying an item TSM has no disenchant value for (or one far over TSM's value), the enchanter's wands left out, the Ignore list and its menu, how often the materials are read (`matsEvery`). See "For Fable" above. | Not tested |
 | 0.7.0 | The owner's asks: the right-click menu (`Menu.lua`), Remove and "ignored only" in the Ignore list, the value math in the window's tooltips (`Value.breakdown`), average scans of the materials (`average` long, a new one every `matsEvery`). See "For Fable" above. | Not tested |
 | 0.8.0 | The owner's ask: no buying until the first average scan is done; "Warming up m:ss" then "Live" beside the title, and "last scan ... ago". See "For Fable" above. | Not tested |
-| 0.9.0 | The owner's asks: numbered sessions (`Session.lua`), the Sessions & disenchant window (`DisenchantWindow.lua`) with one-press disenchant and the log (`Disenchant.lua`), own drop rates (`ownRates`), sales from the mail, profit per session, the mouse wheel tick box. See "For Fable" above. | Not tested |
+| 0.10.0 | The owner's report and ask: disenchant materials read (2 s past the loot window; the bags' gain as a second way), sold auctions from the Auctions tab as gold on its way, `/df addmats`. See "Start here" above. | Not tested |
+| 0.9.0 | The owner's asks: numbered sessions (`Session.lua`), the Sessions & disenchant window (`DisenchantWindow.lua`) with one-press disenchant and the log (`Disenchant.lua`), own drop rates (`ownRates`), sales from the mail, profit per session, the mouse wheel tick box. See "For Fable" above. | Session 1: 7 bought and disenchanted by the button; no material read (fixed in 0.10.0) |
 | 0.5.1 | Fixes from a code review (below): a refused buyout no longer blocks the other deals; other characters' auctions are never deals; the session limit counts unanswered purchases; `/df scan off` lets go of the browse list; the half-hour rule holds with TSM buying on; the scan copes with the game's own window sharing the browse list and with a list announced empty first. | Not tested |
 
 **Only the Deals list has been seen in the game** (the owner's screenshot at 0.5.1: Greater Magic Wands and Firestarter
@@ -380,9 +393,10 @@ on material prices older than half an hour not bought; the wheel off to start wi
 The plan's version table (`docs/PLAN.md`, section 7) has the outline; this is the working detail. Each is its own
 MINOR version with a changelog entry and tests.
 
-### 0.10.0: not set yet
+### 0.11.0: not set yet
 
-0.9.0 built the one-press disenchant, the log and the ledger (per session). Candidates, to ask the owner: profit per
+0.9.0 built the one-press disenchant, the log and the ledger (per session); 0.10.0 fixed the log and added sales on
+their way. Candidates, to ask the owner: profit per
 level band and per day across sessions; selling the materials (posting; Item Sniper can do it meanwhile); the TSM
 comparison below; taking bought items out of the mail by itself (Item Sniper's mailbox code; quick start, section 7).
 

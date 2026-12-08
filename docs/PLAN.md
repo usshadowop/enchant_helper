@@ -3,15 +3,16 @@
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 
-Status: 0.9.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
+Status: 0.10.0 built (live material prices, disenchant values, the tooltip lines; the window, the options panel, the
 minimap button; the new name; the scanner and the Deals list; press to buy, and 0.5.1's fixes to it from a code review;
 0.6.0: the warning before buying, the wands that cannot be disenchanted left out, the Ignore list, how often the
 materials are read; 0.7.0: the right-click menu, removing from the Ignore list, the value math in the window's tooltips,
 average scans of the materials; 0.8.0: no buying before the first average scan, the "Warming up" / "Live" state at the
 top of the window; 0.9.0: numbered sessions, the Sessions & disenchant window with one-press disenchant, the
 disenchant log and the item's own drop rates, material sales matched to sessions, profit per session, which took in
-the ledger once planned for 0.10.0). Selling the materials, and the TSM comparison, are next.
-The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; buying, 0.6.0, 0.7.0, 0.8.0 and 0.9.0 are not tested there yet. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
+the ledger once planned for 0.10.0; 0.10.0: disenchant materials also read from the bags, sold auctions read from the
+Auctions tab as gold on its way, materials added by hand). Selling the materials, and the TSM comparison, are next.
+The owner's screenshot (Dec 8, 2026) shows the Deals list filled in the game; 0.9.0 has been used there once (session 1, Dec 8: seven disenchants, none of their materials read, which 0.10.0 fixes); buying works there; 0.6.0 to 0.8.0 and 0.10.0 are not checked there feature by feature. `docs/HANDOFF.md` has the working detail. The addon is `DisenchantFlips`
 (folder, `.toc`, global table); its command is `/df`. It was called Enchant Helper (command `/eh`) until 0.3.0.
 
 Tags as in `WOW-ADDON-QUICKSTART.md`: **[doc]** Blizzard's API documentation for this client (`forever` branch of
@@ -226,7 +227,8 @@ The numbers after the newest built one move up when something is added in betwee
 | 0.7.0 (built) | The owner's asks: **a right-click menu** on the deals and the Ignore list (buy it, ignore it or take it off, the math in chat, the Ignore list); **Remove** and an "ignored only" view in the Ignore list; **the value math** on the window's tooltips; **average scans**: the materials read for the average's length, a new scan every so often (the settings `average` and `matsEvery`). |
 | 0.8.0 (built) | The owner's ask: **no buying until the first average scan is done**; "Warming up 2:45" counting down at the top of the window, then "Live", with how long ago the last average scan finished beside it. |
 | 0.9.0 (built) | The owner's asks: **numbered sessions** (tapped out under 5% of the session limit left, or End session; Start session for the next); **the Sessions & disenchant window** with **one-press disenchant** of what a session bought (a secure button and its key); **the disenchant log** (what each disenchant gave, per session and per item: **own drop rates**, which replace the table for an item after `ownRates` disenchants, 0 = never); **the value** of the materials made at today's prices, **sales** read from the mail matched to the sessions oldest first, **profit** so far and potential; the mouse wheel as a tick box on the main window. This took in the ledger (was 0.10.0). |
-| 0.10.0 | Not set yet. Candidates: profit per band and per day across sessions; selling the materials; the TSM comparison. |
+| 0.10.0 (built) | The owner's report and ask: disenchant materials were not read in the game (the reading stopped at the loot window's close; now 2 s past it, and the bags' gain is read too); **sold, gold on its way** read from the Auctions tab (`OWNED_AUCTIONS_UPDATED`, sold rows) into the potential profit until the mail's gold is taken; `/df addmats` to add a session's materials by hand. |
+| 0.11.0 | Not set yet. Candidates: profit per band and per day across sessions; selling the materials; the TSM comparison. |
 | any time | **The comparison with TSM** (the owner's yes): for an item, TSM's `Destroy` beside ours with TSM's own material prices (a gap there is the disenchant table) and ours with live prices (a gap there is the prices); by required level and by item level where they give different rows; and the same for every weapon and armor piece in the bags at once. |
 | later | Using measured tables by default; posting the materials. |
 
@@ -332,3 +334,10 @@ Small tests before building on them:
   key or the wheel; session 1 opens by itself; purchases from before 0.9.0 have no session and are not queued; a sale
   counts only when its gold is taken from the mail while the addon is loaded; a disenchant whose loot lines were not
   seen counts to the session but not to the item's rates.
+- **0.10.0, the owner's report and ask** (Dec 8, 2026): session 1 showed seven disenchants and no materials; "Can we read
+  their sold entries from the auctions menu since even though I don't have them in my inv yet they are sold and will be
+  coming". **Not decided by the owner (0.10.0, the builder's choices):** the bags' gain is used only when no loot line
+  reads; sold auctions are read only when the game's own Auctions tab asks for the list (the addon sends no request of
+  its own); their money is the row's `buyoutAmount` as the tab shows it; they count in the potential profit, not the
+  profit, until the mail's gold is taken; `/df addmats <n> auctions` adds listed and sold auctions alike, so it is for
+  a one-time catch-up.

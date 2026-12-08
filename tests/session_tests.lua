@@ -238,7 +238,10 @@ W.run(De.WAIT + 5) -- (auto loot off: the loot window waits for the player)
 W.fire("CHAT_MSG_LOOT", "You receive loot: " .. W.link(DUST) .. "x3.")
 check(e3.de ~= nil and e3.mats[DUST] == 3 and db.sessions[3].de == 2, "a loot window left open past 10 s: its lines still count to the dagger")
 W.fire("LOOT_CLOSED")
-check(db.sessions[3].de == 3 and db.detable[DAGGER] and db.detable[DAGGER].mats[DUST].c == 3, "the window closed: the disenchant is counted")
+check(db.sessions[3].de == 2, "the window closed: the reading goes on 2 s more (0.10.0: lines can come just after it)")
+W.fire("CHAT_MSG_LOOT", "You receive loot: " .. W.link(LESSER) .. ".")
+W.run(2.5)
+check(db.sessions[3].de == 3 and db.detable[DAGGER] and db.detable[DAGGER].mats[DUST].c == 3 and e3.mats[LESSER] == 1, "a line just after the window closed still counts; then the disenchant is counted")
 check(De.parseLoot("Something odd: %1$s") == nil, "a line that matches nothing reads as nothing, without an error")
 local sales = #db.sales
 W.fire("MAIL_SHOW")
@@ -250,6 +253,90 @@ W.money = GetMoney() + 500
 W.fire("PLAYER_MONEY") -- (gold from elsewhere: a vendor)
 check(#db.sales == sales, "gold from elsewhere does not stand in for a sale mail that was not taken")
 W.inbox = {}
+
+print("== 0.10.0: materials read from the bags when no loot line reads")
+local SOUL = 11083
+P.note(SOUL, 543, 10, "faction")
+local e5 = Bought(GLOVES, 3)
+W.bags = { [0] = { 6948, GLOVES } }
+W.bagCounts = nil
+W.casts = {}
+W.secureClick(De.button)
+check(W.casts[1] == "Disenchant 0 2", "a press aims at the new gloves")
+W.fire("UNIT_SPELLCAST_START", "player", "cast-5", 13262)
+W.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 13262)
+W.bags[0][2] = nil
+W.chat = {}
+W.fire("CHAT_MSG_LOOT", "Loot in a shape nobody expected: " .. W.link(SOUL) .. " times two")
+W.giveToBags(SOUL, 2) -- (the dust lands in the bags; its chat line did not read)
+W.run(3)
+check(e5.mats[SOUL] == 2 and not e5.deUnread and db.sessions[3].mats[SOUL] == 2, "no loot line read, but the bags gained 2 Soul Dust: counted to the gloves and session 3")
+check(chatHas("Soul Dust x2 (read from your bags)"), "and said so in chat")
+W.bags = { [0] = { 6948, GLOVES } }
+W.bagCounts = nil
+local e6 = Bought(GLOVES, 3)
+W.secureClick(De.button)
+W.fire("UNIT_SPELLCAST_START", "player", "cast-6", 13262)
+W.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-6", 13262)
+W.bags[0][2] = nil
+W.chat = {}
+W.fire("CHAT_MSG_LOOT", "Loot in a shape nobody expected: " .. W.link(SOUL) .. " times two")
+W.run(De.WAIT + 1)
+check(e6.deUnread == true and chatHas("no materials seen in chat or in your bags") and chatHas("A loot line that did not read: Loot in a shape nobody expected"), "nothing read either way: says so, and shows the line that did not read")
+check(chatHas("/df addmats 3 <count> <material>"), "and how to add them by hand")
+
+print("== 0.10.0: adding materials by hand")
+db.sessions[4] = nil
+local s4 = { n = 4, start = time(), spent = 500, count = 1, profit = 0, de = 1, mats = {}, sold = {} }
+db.sessions[4] = s4
+db.sales[#db.sales + 1] = { t = time() + 1, mat = SOUL, count = 2, money = 1000, given = {}, other = 2 }
+W.chat = {}
+W.slash("addmats 4 3 Soul Dust")
+check(s4.mats[SOUL] == 3 and chatHas("Session 4: Soul Dust x3 made."), "/df addmats 4 3 Soul Dust")
+check(s4.sold[SOUL] and s4.sold[SOUL].count == 2 and s4.sold[SOUL].money == 1000 and db.sales[#db.sales].other == 0, "a sale no session had made is given to it now")
+W.slash("addmats 4 -5 Soul Dust")
+check(s4.mats[SOUL] == 2, "a minus count takes some off, never below what was sold")
+W.slash("addmats 4 2 Linen Cloth")
+check(chatHas("Not a material: Linen Cloth"), "not a material: says so")
+
+print("== 0.10.0: sold, gold on its way (the Auctions tab)")
+W.ah.owned = {
+	{ auctionID = 9001, itemID = GREATER, quantity = 1, unitPrice = 800, sold = true, incoming = 751 },
+	{ auctionID = 9002, itemID = GREATER, quantity = 1, unitPrice = 800, sold = true, incoming = 744 },
+	{ auctionID = 9003, itemID = GREATER, quantity = 1, unitPrice = 751, timeLeftSeconds = 7200 },
+	{ auctionID = 9004, itemID = 6948, quantity = 1, unitPrice = 5, sold = true, incoming = 5 },
+}
+W.slash("addmats 4 auctions")
+check(chatHas("Open the Auctions tab at the auction house first"), "/df addmats 4 auctions before the list was read: says how")
+C_AuctionHouse.QueryOwnedAuctions({}) -- (the game's own Auctions tab asks)
+W.run(0.5)
+check(db.pending["9001"] and db.pending["9001"].money == 751 and db.pending["9002"] and db.pending["9003"] == nil and db.pending["9004"] == nil, "the sold rows of materials are read; the listed one and the non-material are not")
+W.slash("addmats 4 auctions")
+check(s4.mats[GREATER] == 3, "/df addmats 4 auctions: the 3 Greater Magic Essences up (2 sold, 1 listed) made by session 4")
+local f4 = Se.figures(4)
+check(f4.pendingCount == 2 and f4.pendingMoney == 1495 and f4.soldMoney == 1000, "session 4: 2 sold with the gold on its way, 14s 95c, beside the 10s already sold")
+check(f4.potential == 1000 + 1495 + f4.matsValue - 500 and f4.profit == 1000 - 500, "they count in the potential profit, not in the profit")
+check(table.concat(Se.lines(4), " "):find("Sold, gold on its way: 2 for 14s 95c", 1, true) ~= nil, "and the window says so")
+C_AuctionHouse.QueryOwnedAuctions({})
+W.run(0.5)
+check(Se.figures(4).pendingCount == 2, "a second read of the list counts them once")
+W.fire("MAIL_SHOW")
+W.inbox = { { sender = "Orgrimmar Auction House", subject = "Auction successful: Greater Magic Essence", money = 751, invoice = { kind = "seller", itemName = "Greater Magic Essence", count = 1, bid = 800 } } }
+W.press(function() TakeInboxMoney(1) end)
+W.run(1)
+f4 = Se.figures(4)
+check(db.sales[#db.sales].mat == GREATER, "a sale mail that waited past 10 s for its gold is dropped, so a later mail in its place is not read as it")
+check(f4.soldMoney == 1751 and f4.pendingCount == 1 and f4.pendingMoney == 744, "the mail's gold taken: one moves from on its way to sold, not counted twice")
+C_AuctionHouse.QueryOwnedAuctions({})
+W.run(0.5)
+check(Se.figures(4).pendingCount == 1, "and the next read of the list does not bring it back")
+W.chat = {}
+W.slash("sales")
+check(chatHas("Sold, gold on its way (from your Auctions tab): 1 for 7s 44c"), "/df sales shows what is on its way")
+W.inbox = {}
+W.ah.owned = {}
+db.pending = {}
+db.sessions[4] = nil
 
 print("== 0.9.0: sessions carry across logins")
 W.slash("session end")
