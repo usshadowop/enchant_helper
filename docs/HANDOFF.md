@@ -22,6 +22,9 @@ This repository stays as it is, at **0.10.0**, for the record and for going back
   to the bag item by its link's name, prices at the purchase's own auction house.
 - Where to read on: Item Sniper's `docs/HANDOFF.md` ("1.134.0: Disenchant Flips folded in") and
   `docs/CODE-OVERVIEW.md` ("Enchant").
+- The owner closed this chat on Dec 9 with "going to open and work exclusively in the item sniper repo now". Item
+  Sniper was at 1.135.1 then; its handoff opens with "Start here", which lists what the owner was asked for and has
+  not sent yet (whether the disenchant table is right for weapons, a trace of two disenchants).
 
 ## Dec 9: a review of 0.6.0 to 0.10.0, and the owner's new direction
 
