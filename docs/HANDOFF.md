@@ -2,11 +2,52 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.10.0**. 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+Written Dec 8, 2026, at **0.10.0**; a review and the owner's new direction added Dec 9 (the next section). 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
 0.6.0 to 0.9.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this ("Start here" below sums up 0.6.0 to 0.9.0), then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
+
+## Dec 9: a review of 0.6.0 to 0.10.0, and the owner's new direction
+
+Written by the session that built 0.4.0 to 0.5.1, asked by the owner to check the other session's work. No code was
+changed. Read in full: `Disenchant.lua`, `Session.lua`, `Data.lua`, and what changed in `Buy.lua`, `Value.lua`,
+`Scan.lua` and `Prices.lua`. Only looked through for calls that buy, cast or touch protected frames: `Ignore.lua`,
+`Menu.lua`, `DisenchantWindow.lua`, `Window.lua`. The suite passes (733 checks).
+
+What it found, the most costly first:
+
+1. **The values are not proven, and one screenshot says they can be four times too high.** Firestarter: 45s 32c here,
+   11s 92c at TradeSkillMaster, and 1740 deals on the list at an 8% margin. A material's price is the average of its
+   lowest listing over a scan (`Prices.price`); nothing bounds it. One essence with a single dear listing would do
+   this to every weapon of its band. A guess to check in the game, from how the game has worked in general and not
+   seen on Forever: a Greater essence may split into three Lesser, so it cannot be worth more than three times the
+   Lesser. The 200% warning (`Value.warning`) only catches the worst of it. **Ask the owner for the math tooltip of one
+   such deal (0.7.0 shows each material's price and TSM's value side by side), and what session 1's seven
+   disenchants really gave.** Nothing should be bought on these values before that.
+2. **The disenchant button holds up against the game's own code.** `Blizzard_FrameXML/SecureTemplates.lua` on the
+   `forever` branch (`OnActionButtonClick`): after the spell action, the bag slot is used only when
+   `SpellCanTargetItem()`; so a cast that does not start equips nothing. Two edges left: with another spell already
+   waiting for an item (an enchant on the cursor) and Disenchant not starting, that spell would go onto the bought
+   item (a `SpellIsTargeting()` check at the top of `PreClick` would close it); and the queue finds an item by its
+   item ID, so an unbound item of the same ID that the addon did not buy can be the one disenchanted.
+3. **Counting a sale from the mail rests on event order** (`Session.lua`, `PLAYER_MONEY`): it needs the mail to show
+   its gold gone by the time the money arrives. If the money event comes first, the sale waits, and is dropped after
+   10 s or set against the next mail. Item Sniper's `Record.lua` counts sales in a way the game has confirmed.
+4. **A press does more work than it should.** `B.next()` calls `Sc.list()`, which values and sorts every deal again
+   (1740 of them in the screenshot), then asks TSM. Item Sniper's press reads a match worked out when the answer
+   came. Not wrong, but slower than a snipe should be.
+5. **The scan keeps to one request a second** (`Gate.PACE`). Item Sniper knows the game's real budget (a request 0.5 s
+   after an answer while any of 75 are left, one back per second) and keeps a reserve for purchases.
+
+**The owner's new direction (Dec 9): fold Disenchant Flips into Item Sniper.** In their words: a new enchant window,
+a new tab on the selling window called Dis-enchants for a disenchant report, and the flow find, buy, disenchant,
+theoretical profit, sell, actual profit, which items made money; "buying speed is always the most important thing".
+That work happens in `usshadowop/item_sniper` (this session can push there). Findings 3 to 5 go away with the merge
+(Item Sniper's mailbox record, press and request budget take their place); 1 and 2 come along and must be settled.
+Questions put to the owner, not answered yet: whether the disenchant scan and the sniper run one at a time or share
+the auction house; whether disenchant purchases join Item Sniper's runs or keep sessions of their own; the tooltip
+and the seven disenchants from point 1. Until they answer, nothing new should be built here on top of 0.10.0.
 
 ## Start here: what the Dec 8 session built (0.6.0 to 0.10.0), and how
 
