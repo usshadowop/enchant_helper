@@ -1,5 +1,9 @@
 # Handoff
 
+> **RETIRED on 2026-12-09. Do not update or add anything in this repository.** Disenchant Flips is now part of
+> Item Sniper (its Enchant feature, from Item Sniper 1.134.0), and all work is in `usshadowop/item_sniper`. This
+> repository is kept as it is, at Disenchant Flips 0.10.0, for the record only.
+
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
 Written Dec 8, 2026, at **0.10.0**; a review and the owner's new direction added Dec 9, and later that day the move into Item Sniper (the next two sections). 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;

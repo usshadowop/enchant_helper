@@ -1,5 +1,9 @@
 # Disenchant Flips: the code
 
+> **RETIRED on 2026-12-09. Do not update or add anything in this repository.** Disenchant Flips is now part of
+> Item Sniper (its Enchant feature, from Item Sniper 1.134.0), and all work is in `usshadowop/item_sniper`. This
+> repository is kept as it is, at Disenchant Flips 0.10.0, for the record only.
+
 A map of the addon for anyone changing it. `docs/PLAN.md` has why and what comes next; `CHANGELOG.md` what each
 version changed.
 

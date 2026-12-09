@@ -1,5 +1,25 @@
 # Notes for Claude sessions
 
+## This repository is retired: do not change anything here
+
+The owner's instruction of 2026-12-09: "mark the old repo as antiquated and put a note not to update / add anything
+there, all work is now in item sniper."
+
+Disenchant Flips was folded into Item Sniper (`usshadowop/item_sniper`) as its Enchant feature in Item Sniper 1.134.0.
+This repository stays at Disenchant Flips 0.10.0, for the record and for going back.
+
+- **Do not add or change anything here:** no features, fixes, tests, versions or documents, and no new branches of
+  work. That holds for requests about disenchanting, the Enchant window or "the enchant addon" too: they mean Item
+  Sniper's Enchant feature now.
+- **If a session is opened on this repository and asked for work,** do it in `usshadowop/item_sniper` (add that
+  repository to the session, or ask the owner to open the session there) and tell the owner you did. Start from that
+  repository's `CLAUDE.md` and `docs/HANDOFF.md`.
+- **The one exception** is a change the owner asks for in this repository by name.
+- Reading it is fine: the plan, the owner's decisions and the history here explain why the Enchant feature is built
+  the way it is.
+
+Everything below is kept as it was written, for the record. It describes how work was done here while there was work.
+
 Disenchant Flips is a World of Warcraft: Forever addon that finds weapons and armor on the auction house worth more
 disenchanted than they cost, and (in later versions) buys and disenchants them. It is the owner's second addon; the
 first, Item Sniper (`usshadowop/item_sniper`, private), is where the way of working below comes from. It was called

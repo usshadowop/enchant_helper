@@ -1,5 +1,9 @@
 # Disenchant Flips: plan
 
+> **RETIRED on 2026-12-09. Do not update or add anything in this repository.** Disenchant Flips is now part of
+> Item Sniper (its Enchant feature, from Item Sniper 1.134.0), and all work is in `usshadowop/item_sniper`. This
+> repository is kept as it is, at Disenchant Flips 0.10.0, for the record only.
+
 An auction house addon for **World of Warcraft: Forever** that finds weapons and armor (green, blue and purple) listed
 for less than their disenchant is worth, buys them at a key press, disenchants them, and keeps track of what it made.
 

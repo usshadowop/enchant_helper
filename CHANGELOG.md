@@ -1,5 +1,9 @@
 # Changelog
 
+> **RETIRED on 2026-12-09. Do not update or add anything in this repository.** Disenchant Flips is now part of
+> Item Sniper (its Enchant feature, from Item Sniper 1.134.0), and all work is in `usshadowop/item_sniper`. This
+> repository is kept as it is, at Disenchant Flips 0.10.0, for the record only.
+
 Newest first. Each entry says what changed, what to watch for, what was not tested in the game, and whether saved
 settings changed. The `Build:` line is the download for going back to that version.
 
