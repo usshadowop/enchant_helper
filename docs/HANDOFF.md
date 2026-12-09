@@ -2,11 +2,26 @@
 
 Where the last chat left off. A chat that ends a stretch of work brings this up to date.
 
-Written Dec 8, 2026, at **0.10.0**; a review and the owner's new direction added Dec 9 (the next section). 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
+Written Dec 8, 2026, at **0.10.0**; a review and the owner's new direction added Dec 9, and later that day the move into Item Sniper (the next two sections). 0.4.0 to 0.5.1 (the scanner, press to buy, the review fixes) came from one session;
 0.6.0 to 0.9.0 (the owner's asks, below) from another, on branch `claude/disenchanter-warnings-ignore-scan-timer-z2zny8`,
 which also made `main` at the owner's word ("go ahead and push them live"). Read
 `CLAUDE.md` first (the rules), then this ("Start here" below sums up 0.6.0 to 0.9.0), then `docs/PLAN.md` (the design and the owner's decisions) and
 `docs/CODE-OVERVIEW.md` (the map of the code).
+
+## Dec 9, later: Disenchant Flips is folded into Item Sniper 1.134.0. Work goes on there.
+
+The owner asked for it ("lets fold that into our current item sniper addon"), and it is done: the scanner, the buying,
+the disenchanting and the report are now Item Sniper's Enchant feature (`usshadowop/item_sniper`, files
+`ItemSniper/Enchant*.lua`, an Enchant window, a Disenchant window, and a Dis-enchants tab on its selling window).
+This repository stays as it is, at **0.10.0**, for the record and for going back; nothing new is built here.
+
+- The owner should remove (or disable) the `DisenchantFlips` folder in `Interface\AddOns`: both addons would scan.
+- Nothing was carried over from its saved data; the owner's settings became Item Sniper's defaults for the feature.
+- What the review below found is fixed there, not here: the essence bound (a Greater is three Lesser: the owner
+  confirmed it in game), a press that works nothing out, three ways to read what a disenchant gave, the queue matched
+  to the bag item by its link's name, prices at the purchase's own auction house.
+- Where to read on: Item Sniper's `docs/HANDOFF.md` ("1.134.0: Disenchant Flips folded in") and
+  `docs/CODE-OVERVIEW.md` ("Enchant").
 
 ## Dec 9: a review of 0.6.0 to 0.10.0, and the owner's new direction
 
